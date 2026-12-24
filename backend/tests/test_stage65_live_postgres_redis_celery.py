@@ -53,6 +53,17 @@ def _require_redis() -> None:
         pytest.skip(msg)
 
 
+def _clear_test_rate_limits() -> None:
+    """Clear test-only Redis rate-limit counters so back-to-back CI runs do not hit 429."""
+    r = redis.Redis.from_url(TEST_REDIS_URL, socket_connect_timeout=2, decode_responses=True)
+    try:
+        keys = list(r.scan_iter(match="ratelimit:*"))
+        if keys:
+            r.delete(*keys)
+    finally:
+        r.close()
+
+
 @contextmanager
 def _temporary_env(overrides: dict[str, str]) -> Iterator[None]:
     """Set environment variables for the duration of a test and restore cleanly."""
@@ -300,6 +311,7 @@ def test_live_async_celery_pipeline_and_real_failure_recovery(tmp_path: Path) ->
     """
     _require_postgres()
     _require_redis()
+    _clear_test_rate_limits()
 
     repo_dir = str(tmp_path / "repos")
     bm25_dir = str(tmp_path / "bm25")
@@ -697,6 +709,7 @@ def test_live_stage7_celery_change_impact_persistence_failure_and_security(
     """Execute Stage 7 Change-Impact Analysis via real PostgreSQL 16 + Redis 7 + Celery worker."""
     _require_postgres()
     _require_redis()
+    _clear_test_rate_limits()
 
     fail_impact_sentinel = tmp_path / "fail_impact.sentinel"
     overrides = {
