@@ -1631,4 +1631,54 @@ test.describe("RepoMind Stage 6.5 Browser-Level E2E Verification", () => {
     ).toBeVisible();
     await expect(page.getByText("/login")).toBeVisible();
   });
+
+  test("7. Responsive viewports & accessibility: desktop, tablet, and mobile have zero horizontal overflow and working mobile nav", async ({
+    page,
+  }) => {
+    const state = createInitialState(true);
+    await installApiRouter(page, state);
+
+    const viewports = [
+      { name: "desktop", width: 1440, height: 900 },
+      { name: "tablet", width: 768, height: 1024 },
+      { name: "mobile", width: 390, height: 844 },
+    ];
+
+    for (const vp of viewports) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+
+      // Landing page
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const landingOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(landingOverflow, `Landing overflow at ${vp.name}`).toBeLessThanOrEqual(1);
+
+      // Authenticated Dashboard
+      await page.goto("/dashboard");
+      await expect(
+        page.getByRole("heading", { name: "Repository Dashboard" })
+      ).toBeVisible();
+      const dashOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(dashOverflow, `Dashboard overflow at ${vp.name}`).toBeLessThanOrEqual(1);
+
+      // Skip-to-main-content link exists in DOM
+      await expect(
+        page.getByRole("link", { name: "Skip to main content" })
+      ).toHaveAttribute("href", "#main-content");
+
+      // On mobile & tablet viewports (< lg), sticky mobile/tablet navigation bar is visible
+      const mobileNav = page.getByRole("navigation", {
+        name: "Mobile workspace navigation",
+      });
+      if (vp.name === "desktop") {
+        await expect(mobileNav).toBeHidden();
+      } else {
+        await expect(mobileNav).toBeVisible();
+      }
+    }
+  });
 });

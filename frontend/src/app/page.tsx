@@ -19,42 +19,42 @@ const CORE_CAPABILITIES = [
     title: "AST-Aware Code Parsing",
     description:
       "Tree-sitter parses Python, JavaScript, and TypeScript into whole functions, classes, and imports with exact source line coordinates.",
-    tag: "Stage 3",
+    tag: "Stage 3 · Live",
     icon: Terminal,
   },
   {
     title: "Hybrid Retrieval + Graph Context",
     description:
-      "Combines PostgreSQL pgvector (384d), atomically versioned bm25s, Reciprocal Rank Fusion, Cross-Encoder reranking, and 1-hop NetworkX context.",
-    tag: "Stages 4–7",
+      "Combines PostgreSQL pgvector (384d), atomically versioned bm25s, Reciprocal Rank Fusion, Cross-Encoder reranking, and NetworkX graph expansion.",
+    tag: "Stages 4–6 · Live",
     icon: Layers,
   },
   {
-    title: "Honest Dependency & Impact Graphs",
+    title: "Architecture & Change-Impact Graphs",
     description:
-      "Interactive React Flow architecture maps backed by NetworkX that clearly label static_verified, inferred, and unresolved edges.",
-    tag: "Stages 7–8",
+      "Interactive React Flow architecture maps and reverse-dependency change-impact analysis with honest static_verified, inferred, and unresolved labels.",
+    tag: "Stages 6–7 · Live",
     icon: GitBranch,
   },
   {
-    title: "Measurable RAG Evaluation",
+    title: "Grounded AI Chat & Source Citations",
     description:
-      "Tracks Recall@5, Precision@5, MRR, nDCG@5, Context Precision, Faithfulness, Citation Accuracy, latency, tokens, and cost across 5 strategies.",
-    tag: "Stage 9",
+      "Provider-independent Gemini, OpenAI, and Ollama streaming over SSE with verified [E1] citations linking directly to exact source lines.",
+    tag: "Stage 5 · Live",
     icon: BarChart3,
   },
   {
     title: "Security-First Workspace Isolation",
     description:
       "Argon2id auth, HttpOnly cookies, CSRF protection, workspace RBAC, Zip-Slip/SSRF guards, and pre-LLM secret redaction.",
-    tag: "Stages 1–2",
+    tag: "Stages 1–2 · Live",
     icon: ShieldCheck,
   },
   {
-    title: "Durable Worker & SSE Architecture",
+    title: "Durable Celery Workers & CI Verified",
     description:
-      "Celery workers execute heavy indexing and chat runs asynchronously, publishing reconnectable Redis Stream events with cooperative cancellation.",
-    tag: "Stages 0 & 6",
+      "Celery workers execute ingestion, parsing, indexing, graph builds, and impact analysis asynchronously over Redis 7 and PostgreSQL 16.",
+    tag: "Stage 6.5 · Live",
     icon: Activity,
   },
 ];
@@ -65,15 +65,15 @@ const ROADMAP_STAGES = [
   { stage: "Stage 2", title: "GitHub/ZIP Ingestion, Secret Scan & Dashboard", status: "Done" },
   { stage: "Stage 3", title: "Tree-sitter Parsing & AST Chunking", status: "Done" },
   { stage: "Stage 4", title: "BGE Embeddings, pgvector, BM25S, RRF & Rerank", status: "Done" },
-  { stage: "Stage 5", title: "Gemini/OpenAI/Ollama Chat, Citations & SSE Runs", status: "Active" },
-  { stage: "Stage 6", title: "NetworkX Dependency Graph & Graph-Enhanced RAG", status: "Planned" },
-  { stage: "Stage 7", title: "Code Change-Impact Analysis", status: "Planned" },
-  { stage: "Stage 8", title: "10-Metric RAG Evaluation Dashboard & Hardening", status: "Planned" },
+  { stage: "Stage 5", title: "Gemini/OpenAI/Ollama Chat, Citations & SSE Runs", status: "Done" },
+  { stage: "Stage 6", title: "NetworkX Dependency Graph & Graph-Enhanced RAG", status: "Done" },
+  { stage: "Stage 7", title: "Advanced Change-Impact Analysis & Test Discovery", status: "Done" },
+  { stage: "Stage 8", title: "10-Metric RAG Evaluation Dashboard & Launch", status: "Planned" },
 ];
 
 export default function LandingPage() {
   return (
-    <div className="relative min-h-screen">
+    <div className="relative min-h-screen overflow-x-clip">
       {/* Top Frosted Navigation Bar */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#070B14]/75 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
@@ -125,8 +125,8 @@ export default function LandingPage() {
         <section className="relative text-center">
           <div className="mx-auto max-w-3xl space-y-6">
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <Badge tone="violet">Stage 3 · Tree-sitter AST Parsing &amp; Code Chunking</Badge>
-              <Badge tone="cyan">Advanced RAG · Hybrid Retrieval · Graph Analysis</Badge>
+              <Badge tone="violet">RepoMind v1.0 · Codebase Intelligence</Badge>
+              <Badge tone="cyan">Hybrid RAG · Graphs · Change Impact</Badge>
             </div>
 
             <h1 className="font-heading text-4xl font-bold tracking-tight text-white sm:text-6xl sm:leading-[1.08]">
@@ -296,13 +296,13 @@ export default function LandingPage() {
       </main>
 
       <footer className="border-t border-white/10 bg-[#070B14]/80 py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-xs text-slate-400 sm:flex-row sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-center text-xs text-slate-400 sm:flex-row sm:px-6 sm:text-left">
           <p>
-            RepoMind · Stage 0 Foundation (PostgreSQL 16 + pgvector · Redis 7 ·
-            FastAPI · Celery · Next.js)
+            RepoMind v1.0 · PostgreSQL 16 + pgvector · Redis 7 · FastAPI ·
+            Celery · Next.js
           </p>
           <p className="font-mono text-slate-500">
-            No ML models downloaded in Stage 0 · Laptop-safe defaults active
+            Tree-sitter · BGE-small-en-v1.5 · bm25s · NetworkX · Gemini
           </p>
         </div>
       </footer>

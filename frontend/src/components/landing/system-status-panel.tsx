@@ -81,32 +81,34 @@ export function SystemStatusPanel() {
     {
       name: "PostgreSQL 16",
       icon: Database,
-      check: snapshot?.readiness?.checks.database,
+      check: snapshot?.readiness?.checks?.database,
       meta:
-        snapshot?.readiness?.checks.database.latency_ms != null
+        snapshot?.readiness?.checks?.database?.latency_ms != null
           ? `${snapshot.readiness.checks.database.latency_ms} ms ping`
-          : snapshot?.readiness?.checks.database.detail ?? "Relational + Vector store",
+          : snapshot?.readiness?.checks?.database?.detail ??
+            "Relational + Vector store",
     },
     {
       name: "pgvector Extension",
       icon: Sparkles,
-      check: snapshot?.readiness?.checks.pgvector,
-      meta: snapshot?.readiness?.checks.pgvector.version
+      check: snapshot?.readiness?.checks?.pgvector,
+      meta: snapshot?.readiness?.checks?.pgvector?.version
         ? `Extension v${snapshot.readiness.checks.pgvector.version}`
-        : snapshot?.readiness?.checks.pgvector.detail ?? "Initialized via Alembic 0001",
+        : snapshot?.readiness?.checks?.pgvector?.detail ??
+          "Initialized via Alembic 0001",
     },
     {
       name: "Redis 7 & Celery Worker",
       icon: Cpu,
       check:
-        snapshot?.readiness?.checks.redis.status === "ok" &&
-        snapshot?.readiness?.checks.celery.status === "ok"
+        snapshot?.readiness?.checks?.redis?.status === "ok" &&
+        snapshot?.readiness?.checks?.celery?.status === "ok"
           ? snapshot.readiness.checks.celery
-          : snapshot?.readiness?.checks.redis.status === "error"
+          : snapshot?.readiness?.checks?.redis?.status === "error"
             ? snapshot.readiness.checks.redis
-            : snapshot?.readiness?.checks.celery,
-      meta: snapshot?.readiness
-        ? `Redis: ${snapshot.readiness.checks.redis.status} · Workers: ${snapshot.readiness.checks.celery.workers ?? 0}`
+            : snapshot?.readiness?.checks?.celery,
+      meta: snapshot?.readiness?.checks
+        ? `Redis: ${snapshot.readiness.checks.redis?.status ?? "unknown"} · Workers: ${snapshot.readiness.checks.celery?.workers ?? 0}`
         : "Broker, SSE Streams & Background Tasks",
     },
   ];

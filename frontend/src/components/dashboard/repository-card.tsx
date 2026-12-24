@@ -403,7 +403,7 @@ export function RepositoryCard({
             ) : null}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Link
               href={`/chat?repoId=${repo.id}`}
               className="inline-flex h-8 items-center gap-1 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-2.5 text-xs font-medium text-emerald-100 transition-colors hover:bg-emerald-500/25"
@@ -421,6 +421,12 @@ export function RepositoryCard({
               className="inline-flex h-8 items-center gap-1 rounded-xl border border-sky-400/30 bg-sky-500/15 px-2.5 text-xs font-medium text-sky-100 transition-colors hover:bg-sky-500/25"
             >
               Graph
+            </Link>
+            <Link
+              href={`/repos/${repo.id}/impact`}
+              className="inline-flex h-8 items-center gap-1 rounded-xl border border-rose-400/30 bg-rose-500/15 px-2.5 text-xs font-medium text-rose-100 transition-colors hover:bg-rose-500/25"
+            >
+              Impact
             </Link>
             <Link
               href={`/repos/${repo.id}/explorer`}

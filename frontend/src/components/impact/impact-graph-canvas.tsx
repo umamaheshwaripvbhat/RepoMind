@@ -10,6 +10,8 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
+  useEdgesState,
+  useNodesState,
   useReactFlow,
   type Edge,
   type Node,
@@ -159,7 +161,7 @@ function ImpactGraphInner({
 }: ImpactGraphCanvasProps) {
   const { fitView } = useReactFlow();
 
-  const flowNodes: ImpactFlowNode[] = useMemo(() => {
+  const computedNodes: ImpactFlowNode[] = useMemo(() => {
     const byDepth = new Map<number, ImpactGraphNodeView[]>();
     for (const n of nodes) {
       const col = Math.max(0, n.depth);
@@ -178,6 +180,8 @@ function ImpactGraphInner({
           id: item.id,
           type: "impactNode",
           position: { x: depth * 290, y: rowIdx * 112 },
+          initialWidth: 230,
+          initialHeight: 78,
           data: {
             impactNode: item,
             isSelected: item.id === selectedNodeId,
@@ -188,7 +192,7 @@ function ImpactGraphInner({
     return positioned;
   }, [nodes, selectedNodeId]);
 
-  const flowEdges: Edge[] = useMemo(() => {
+  const computedEdges: Edge[] = useMemo(() => {
     return edges.map((e) => {
       const isSelected = e.id === selectedEdgeId;
       const isInferred =
@@ -233,6 +237,19 @@ function ImpactGraphInner({
     });
   }, [edges, selectedEdgeId]);
 
+  const [flowNodes, setFlowNodes, onNodesChange] =
+    useNodesState<ImpactFlowNode>(computedNodes);
+  const [flowEdges, setFlowEdges, onEdgesChange] =
+    useEdgesState<Edge>(computedEdges);
+
+  useEffect(() => {
+    setFlowNodes(computedNodes);
+  }, [computedNodes, setFlowNodes]);
+
+  useEffect(() => {
+    setFlowEdges(computedEdges);
+  }, [computedEdges, setFlowEdges]);
+
   useEffect(() => {
     if (flowNodes.length > 0) {
       const timer = setTimeout(() => {
@@ -247,6 +264,8 @@ function ImpactGraphInner({
       <ReactFlow
         nodes={flowNodes}
         edges={flowEdges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
         nodeTypes={NODE_TYPES}
         onNodeClick={(_ev, node) => {
           const found = nodes.find((n) => n.id === node.id);

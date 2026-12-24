@@ -41,8 +41,8 @@ import {
 
 const STATUS_FILTERS = [
   { id: "all", label: "All" },
-  { id: "ready_for_parsing", label: "Ready" },
-  { id: "ingesting", label: "Ingesting" },
+  { id: "ready", label: "Ready" },
+  { id: "processing", label: "Processing" },
   { id: "failed", label: "Failed" },
   { id: "cancelled", label: "Cancelled" },
 ] as const;
@@ -125,13 +125,27 @@ export default function DashboardPage() {
     return repos.filter((repo) => {
       if (statusFilter !== "all") {
         if (
-          statusFilter === "ingesting" &&
-          repo.status !== "ingesting" &&
-          repo.status !== "queued"
+          statusFilter === "ready" &&
+          repo.status !== "ready" &&
+          repo.status !== "ready_for_embedding" &&
+          repo.status !== "ready_for_parsing"
         ) {
           return false;
         }
-        if (statusFilter !== "ingesting" && repo.status !== statusFilter) {
+        if (
+          statusFilter === "processing" &&
+          repo.status !== "ingesting" &&
+          repo.status !== "queued" &&
+          repo.status !== "parsing" &&
+          repo.status !== "indexing"
+        ) {
+          return false;
+        }
+        if (
+          statusFilter !== "ready" &&
+          statusFilter !== "processing" &&
+          repo.status !== statusFilter
+        ) {
           return false;
         }
       }
@@ -400,6 +414,47 @@ export default function DashboardPage() {
                 ? "Connect a public or private GitHub repository or upload a ZIP archive to run secret scanning and build your codebase inventory."
                 : "Try clearing the search query or selecting 'All' statuses."}
             </p>
+            {repos.length === 0 ? (
+              <div className="mt-8 grid w-full max-w-2xl gap-3 text-left sm:grid-cols-4">
+                {[
+                  {
+                    step: "01",
+                    title: "Connect Code",
+                    desc: "Import from GitHub or upload a ZIP archive.",
+                  },
+                  {
+                    step: "02",
+                    title: "Parse & Index",
+                    desc: "Tree-sitter AST chunks, pgvector & bm25s.",
+                  },
+                  {
+                    step: "03",
+                    title: "Chat & Graph",
+                    desc: "Ask cited AI questions & explore dependencies.",
+                  },
+                  {
+                    step: "04",
+                    title: "Change Impact",
+                    desc: "Trace downstream callers & test candidates.",
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.step}
+                    className="rounded-xl border border-white/10 bg-white/[0.02] p-3"
+                  >
+                    <span className="font-mono text-[10px] font-semibold text-cyan-300">
+                      STEP {item.step}
+                    </span>
+                    <p className="mt-1 font-heading text-xs font-semibold text-white">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-slate-400">
+                      {item.desc}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
             {repos.length === 0 && canAddRepo ? (
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <Button

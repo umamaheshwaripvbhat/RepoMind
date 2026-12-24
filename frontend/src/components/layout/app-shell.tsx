@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -50,9 +50,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     await logout();
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setWsOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <ProtectedRoute>
-      <div className="min-h-screen">
+      <div className="min-h-screen overflow-x-clip">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:border focus:border-cyan-400/60 focus:bg-[#0A1020] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-cyan-200"
+        >
+          Skip to main content
+        </a>
         <header className="sticky top-0 z-40 border-b border-white/10 bg-[#070B14]/80 backdrop-blur-xl">
           <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
             <div className="flex items-center gap-3 sm:gap-5">
@@ -151,7 +168,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Navigation */}
-            <nav aria-label="Workspace navigation" className="hidden items-center gap-1 md:flex">
+            <nav aria-label="Workspace navigation" className="hidden items-center gap-1 lg:flex">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive = pathname === item.href;
@@ -246,9 +263,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ) : null}
             </div>
           </div>
+          {/* Mobile & Tablet Primary Navigation Strip */}
+          <nav
+            aria-label="Mobile workspace navigation"
+            className="flex items-center gap-1 overflow-x-auto border-t border-white/10 px-3 py-2 lg:hidden"
+          >
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors",
+                    isActive
+                      ? "bg-white/[0.1] text-white"
+                      : "text-slate-400 hover:bg-white/[0.05] hover:text-slate-100"
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5 text-cyan-300/80" aria-hidden="true" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
         </header>
 
-        <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</main>
+        <main id="main-content" className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+          {children}
+        </main>
       </div>
     </ProtectedRoute>
   );
