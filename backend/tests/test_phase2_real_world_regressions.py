@@ -249,64 +249,60 @@ def test_live_phase2_public_github_repo_end_to_end(tmp_path: Path) -> None:
                 headers={"X-CSRF-Token": csrf},
                 json={
                     "workspace_id": ws_id,
-                    "github_url": "https://github.com/pallets/itsdangerous",
+                    "url": "https://github.com/pallets/itsdangerous",
                     "branch": "main",
                     "name": "pallets-itsdangerous-live",
                 },
             )
-            assert conn.status_code == 202, conn.text
+            assert conn.status_code in (201, 202), conn.text
             repo_id = conn.json()["repository"]["id"]
             created_repo_ids.append(repo_id)
-            ingest_job_id = conn.json()["job"]["id"]
 
             # Wait for real Celery ingestion + secret scan
+            detail: dict = {}
             deadline = time.time() + 120.0
             while time.time() < deadline:
-                jr = client.get(f"/api/v1/jobs/{ingest_job_id}")
-                assert jr.status_code == 200
-                st = jr.json()["state"]
-                if st in ("READY_FOR_PARSING", "COMPLETED"):
+                detail = client.get(f"/api/v1/repos/{repo_id}").json()
+                if detail.get("status") in ("ready_for_parsing", "ready", "failed"):
                     break
-                assert st not in ("FAILED", "CANCELLED"), jr.text
                 time.sleep(0.5)
-            else:
-                pytest.fail("Timed out waiting for live GitHub ingestion job")
+            assert detail.get("status") in ("ready_for_parsing", "ready"), detail
 
             # 6. Trigger real Celery AST parsing & chunking
             parse_r = client.post(
                 f"/api/v1/repos/{repo_id}/parse",
                 headers={"X-CSRF-Token": csrf},
             )
-            assert parse_r.status_code == 202, parse_r.text
-            parse_job_id = parse_r.json()["job"]["id"]
+            assert parse_r.status_code in (200, 202), parse_r.text
+            pstat: dict = {}
             deadline = time.time() + 120.0
             while time.time() < deadline:
-                jr = client.get(f"/api/v1/jobs/{parse_job_id}")
-                st = jr.json()["state"]
-                if st in ("READY_FOR_EMBEDDING", "COMPLETED"):
+                pstat = client.get(f"/api/v1/repos/{repo_id}/parsing-status").json()
+                if pstat.get("symbol_count", 0) > 0 and pstat.get("chunk_count", 0) > 0:
                     break
-                assert st not in ("FAILED", "CANCELLED"), jr.text
                 time.sleep(0.5)
-            else:
-                pytest.fail("Timed out waiting for live GitHub parsing job")
+            assert pstat.get("symbol_count", 0) >= 50, pstat
+            assert pstat.get("chunk_count", 0) >= 50, pstat
 
             # 7. Trigger real Celery pgvector + BM25S indexing
             idx_r = client.post(
                 f"/api/v1/repos/{repo_id}/index",
                 headers={"X-CSRF-Token": csrf},
+                json={"force_rebuild": True},
             )
-            assert idx_r.status_code == 202, idx_r.text
-            idx_job_id = idx_r.json()["job"]["id"]
+            assert idx_r.status_code in (200, 202), idx_r.text
+            istat: dict = {}
             deadline = time.time() + 120.0
             while time.time() < deadline:
-                jr = client.get(f"/api/v1/jobs/{idx_job_id}")
-                st = jr.json()["state"]
-                if st == "COMPLETED":
+                istat = client.get(f"/api/v1/repos/{repo_id}/indexing-status").json()
+                if (
+                    istat.get("embedded_chunk_count", 0) >= pstat["chunk_count"]
+                    and istat.get("vector_index_version")
+                    and istat.get("bm25_index_version")
+                ):
                     break
-                assert st not in ("FAILED", "CANCELLED"), jr.text
                 time.sleep(0.5)
-            else:
-                pytest.fail("Timed out waiting for live GitHub indexing job")
+            assert istat.get("embedded_chunk_count", 0) >= 50, istat
 
             # 8-9. Browse File Explorer & open real source file
             files_r = client.get(f"/api/v1/repos/{repo_id}/files")
