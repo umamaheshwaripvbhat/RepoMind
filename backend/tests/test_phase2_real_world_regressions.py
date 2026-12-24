@@ -335,17 +335,20 @@ def test_live_phase2_public_github_repo_end_to_end(tmp_path: Path) -> None:
                 headers={"X-CSRF-Token": csrf},
                 json={"force_rebuild": True},
             )
-            assert gb_r.status_code == 202, gb_r.text
+            assert gb_r.status_code in (200, 202), gb_r.text
+            g_overview: dict = {}
             deadline = time.time() + 120.0
             while time.time() < deadline:
-                ov = client.get(f"/api/v1/repos/{repo_id}/graph/overview")
-                if ov.status_code == 200 and ov.json().get("current_version"):
+                ov = client.get(f"/api/v1/repos/{repo_id}/graph")
+                if ov.status_code == 200 and ov.json().get("graph_available"):
+                    g_overview = ov.json()
                     break
                 time.sleep(0.5)
             else:
                 pytest.fail("Timed out waiting for live GitHub graph build")
-            assert ov.json()["current_version"]["node_count"] >= 50
-            assert ov.json()["current_version"]["edge_count"] >= 100
+            assert g_overview["active_version"] is not None, g_overview
+            assert g_overview["statistics"]["total_nodes"] >= 50
+            assert g_overview["statistics"]["total_edges"] >= 100
 
             # 16-20. Run Stage 7 Change-Impact Analysis on base64_encode & verify persistence
             imp_r = client.post(
