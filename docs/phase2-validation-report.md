@@ -165,4 +165,4 @@ Verified via existing automated security suites (`test_auth_and_workspaces.py`, 
 | Change-Impact Accuracy vs Ground Truth | **PASSED** |
 | Security & Performance Validation | **PASSED** |
 | Critical/High Defects Fixed + Regression Tests Added | **PASSED** (`P2-001`, `P2-002`, `P2-003`) |
-| Live PostgreSQL 16 / `pgvector` / Redis 7 / Celery CI | **PENDING CI RUN ON PUSH** |
+| Live PostgreSQL 16 / `pgvector` / Redis 7 / Celery CI | **PASSED** (`7dd9c87`, [Run 51618298975](https://github.com/umamaheshwaripvbhat/RepoMind/actions/runs/51618298975), 3m 49s) |

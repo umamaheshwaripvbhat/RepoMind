@@ -1482,6 +1482,11 @@ test.describe("RepoMind Stage 6.5 Browser-Level E2E Verification", () => {
     await expect(page.getByText("app/auth.py").first()).toBeVisible();
     await expect(page.getByText("authenticate_user").first()).toBeVisible();
     expect(state.lastSearchPayload?.mode).toBe("bm25");
+    if (process.env.CAPTURE_SCREENSHOTS === "1") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: "../docs/screenshots/04-search-playground.png" });
+    }
 
     // Empty result state
     await page
@@ -1528,6 +1533,11 @@ test.describe("RepoMind Stage 6.5 Browser-Level E2E Verification", () => {
     // Click citation badge [E1] -> Citation Viewer opens -> Full File -> Explorer highlights lines 8-11
     await page.getByRole("button", { name: /\[E1\]/i }).first().click();
     await expect(page.getByText("Lines 8–11")).toBeVisible();
+    if (process.env.CAPTURE_SCREENSHOTS === "1") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: "../docs/screenshots/05-ai-chat-citations.png" });
+    }
     await page.getByRole("link", { name: /Full File/i }).click();
 
     await page.waitForURL(
@@ -1535,6 +1545,11 @@ test.describe("RepoMind Stage 6.5 Browser-Level E2E Verification", () => {
     );
     await expect(page.getByText("authenticate_user").first()).toBeVisible();
     await expect(page.getByText(/L8–L11|Lines 8–11/i).first()).toBeVisible();
+    if (process.env.CAPTURE_SCREENSHOTS === "1") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: "../docs/screenshots/03-explorer.png" });
+    }
   });
 
   test("5. Architecture Graph Explorer: React Flow canvas, node/edge selection, neighborhood expansion, rebuild, empty & error states", async ({
@@ -1562,6 +1577,11 @@ test.describe("RepoMind Stage 6.5 Browser-Level E2E Verification", () => {
     await expect(
       page.getByText("app/auth.py::authenticate_user").first()
     ).toBeVisible();
+    if (process.env.CAPTURE_SCREENSHOTS === "1") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: "../docs/screenshots/06-architecture-graph.png" });
+    }
 
     // Expand neighborhood from inspector
     await page
@@ -1630,6 +1650,11 @@ test.describe("RepoMind Stage 6.5 Browser-Level E2E Verification", () => {
       page.getByText("tests/test_auth.py::test_login_handler")
     ).toBeVisible();
     await expect(page.getByText("/login")).toBeVisible();
+    if (process.env.CAPTURE_SCREENSHOTS === "1") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: "../docs/screenshots/07-change-impact.png" });
+    }
   });
 
   test("7. Responsive viewports & accessibility: desktop, tablet, and mobile have zero horizontal overflow and working mobile nav", async ({
