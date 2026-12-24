@@ -1679,6 +1679,10 @@ test.describe("RepoMind Stage 6.5 Browser-Level E2E Verification", () => {
         () => document.documentElement.scrollWidth - window.innerWidth
       );
       expect(landingOverflow, `Landing overflow at ${vp.name}`).toBeLessThanOrEqual(1);
+      if (process.env.CAPTURE_SCREENSHOTS === "1" && vp.name === "desktop") {
+        await page.waitForTimeout(250);
+        await page.screenshot({ path: "../docs/screenshots/01-landing.png" });
+      }
 
       // Authenticated Dashboard
       await page.goto("/dashboard");
@@ -1689,6 +1693,10 @@ test.describe("RepoMind Stage 6.5 Browser-Level E2E Verification", () => {
         () => document.documentElement.scrollWidth - window.innerWidth
       );
       expect(dashOverflow, `Dashboard overflow at ${vp.name}`).toBeLessThanOrEqual(1);
+      if (process.env.CAPTURE_SCREENSHOTS === "1" && vp.name === "desktop") {
+        await page.waitForTimeout(250);
+        await page.screenshot({ path: "../docs/screenshots/02-dashboard.png" });
+      }
 
       // Skip-to-main-content link exists in DOM
       await expect(
@@ -1703,6 +1711,12 @@ test.describe("RepoMind Stage 6.5 Browser-Level E2E Verification", () => {
         await expect(mobileNav).toBeHidden();
       } else {
         await expect(mobileNav).toBeVisible();
+        if (process.env.CAPTURE_SCREENSHOTS === "1" && vp.name === "mobile") {
+          await page.waitForTimeout(250);
+          await page.screenshot({
+            path: "../docs/screenshots/08-mobile-dashboard.png",
+          });
+        }
       }
     }
   });
