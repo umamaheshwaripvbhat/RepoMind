@@ -61,21 +61,39 @@ class StaticRelationshipResolver:
         self.unresolved_samples: list[dict[str, Any]] = []
 
     def _build_lookup_tables(self) -> None:
-        for file_path, fnode in self.file_nodes_by_path.items():
+        # Prioritize production source packages (e.g., src/, app/, __init__.py) over tests/examples
+        # so absolute imports like `from flask import Flask` resolve to `src/flask/__init__.py`
+        # instead of nested test fixtures.
+        def _path_priority(fp: str) -> tuple[int, int, int, str]:
+            lower = fp.lower()
+            parts = lower.split("/")
+            is_test_or_example = int(
+                any(
+                    p in ("test", "tests", "example", "examples", "docs", "fixtures")
+                    for p in parts
+                )
+            )
+            is_pkg_init = 0 if PurePosixPath(fp).stem in ("__init__", "index") else 1
+            return (is_test_or_example, is_pkg_init, len(parts), fp)
+
+        for file_path, fnode in sorted(
+            self.file_nodes_by_path.items(), key=lambda kv: _path_priority(kv[0])
+        ):
             posix = PurePosixPath(file_path)
             no_ext = str(posix.with_suffix(""))
             dotted = no_ext.replace("/", ".")
-            self.module_path_to_file[dotted] = fnode
+            self.module_path_to_file.setdefault(dotted, fnode)
             if posix.stem == "__init__" or posix.stem == "index":
-                parent_dotted = str(posix.parent).replace("/", ".")
-                if parent_dotted and parent_dotted != ".":
-                    self.module_path_to_file[parent_dotted] = fnode
+                parent_parts = [p for p in str(posix.parent).split("/") if p and p != "."]
+                for idx in range(len(parent_parts)):
+                    parent_dotted = ".".join(parent_parts[idx:])
+                    if parent_dotted:
+                        self.module_path_to_file.setdefault(parent_dotted, fnode)
             # Also register suffix-stripped paths (e.g. backend/app/foo.py -> app.foo)
             parts = no_ext.split("/")
             for idx in range(1, len(parts)):
                 suffix_dotted = ".".join(parts[idx:])
-                if suffix_dotted not in self.module_path_to_file:
-                    self.module_path_to_file[suffix_dotted] = fnode
+                self.module_path_to_file.setdefault(suffix_dotted, fnode)
 
         for node in self.nodes.values():
             if node.node_type in (
@@ -211,6 +229,14 @@ class StaticRelationshipResolver:
         cleaned = base_path.lstrip("./")
         if cleaned in self.file_nodes_by_path:
             return self.file_nodes_by_path[cleaned]
+        # TypeScript ESM NodeNext: `import ... from './foo.js'` resolves to `./foo.ts` / `.tsx`
+        for js_ext in (".js", ".jsx", ".mjs", ".cjs"):
+            if cleaned.endswith(js_ext):
+                stem = cleaned[: -len(js_ext)]
+                for ts_ext in (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx"):
+                    cand = f"{stem}{ts_ext}"
+                    if cand in self.file_nodes_by_path:
+                        return self.file_nodes_by_path[cand]
         for ext in _CODE_EXTENSIONS:
             cand = f"{cleaned}{ext}"
             if cand in self.file_nodes_by_path:

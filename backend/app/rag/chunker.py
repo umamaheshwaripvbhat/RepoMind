@@ -401,18 +401,24 @@ def generate_code_chunks(
                 )
 
     # 3. Capture significant uncovered module-level code (e.g., constants, router setup, main block)
+    # Coalesce consecutive uncovered lines across blank lines (only break on covered symbol lines)
+    # so large module-level files (e.g., TS/JS test suites) do not fragment into tiny chunks.
     uncovered_runs: list[tuple[int, int]] = []
     run_start: int | None = None
+    last_nonempty: int | None = None
     for line_no in range(1, len(all_lines) + 1):
-        if line_no not in covered_lines and all_lines[line_no - 1].strip():
-            if run_start is None:
-                run_start = line_no
+        if line_no not in covered_lines:
+            if all_lines[line_no - 1].strip():
+                if run_start is None:
+                    run_start = line_no
+                last_nonempty = line_no
         else:
-            if run_start is not None:
-                uncovered_runs.append((run_start, line_no - 1))
-                run_start = None
-    if run_start is not None:
-        uncovered_runs.append((run_start, len(all_lines)))
+            if run_start is not None and last_nonempty is not None:
+                uncovered_runs.append((run_start, last_nonempty))
+            run_start = None
+            last_nonempty = None
+    if run_start is not None and last_nonempty is not None:
+        uncovered_runs.append((run_start, last_nonempty))
 
     for s_line, e_line in uncovered_runs:
         snippet = "\n".join(all_lines[s_line - 1 : e_line]).strip()

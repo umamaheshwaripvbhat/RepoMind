@@ -82,7 +82,7 @@ jobs:
 
       - name: Verify live PostgreSQL 16, pgvector, Redis 7 & Celery worker integration (no skips allowed)
         working-directory: backend
-        run: pytest tests/test_stage65_live_postgres_redis_celery.py -v
+        run: pytest tests/test_stage65_live_postgres_redis_celery.py tests/test_phase2_real_world_regressions.py -v
 
   frontend:
     name: Frontend Typecheck, Lint, Tests & Production Build
