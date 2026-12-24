@@ -605,6 +605,12 @@ def delete_repository(
         ChatRunMetrics,
         Conversation,
     )
+    from app.models.impact import (
+        ChangeImpactAnalysis,
+        ChangeImpactApiEndpoint,
+        ChangeImpactItem,
+        ChangeImpactTestRecommendation,
+    )
     from app.models.parsing import (
         CodeChunk,
         CodeSymbol,
@@ -615,7 +621,21 @@ def delete_repository(
     )
     from app.services.graph.graph_storage import delete_repository_graph_data
 
-    # Clean up Stage 6 graph rows, Stage 5 chat rows, and Stage 3/4 parsing & index rows
+    # Clean up Stage 7 impact rows, Stage 6 graph rows, Stage 5 chat rows, and Stage 3/4 rows
+    db.execute(
+        sql_delete(ChangeImpactApiEndpoint).where(
+            ChangeImpactApiEndpoint.repository_id == repo.id
+        )
+    )
+    db.execute(
+        sql_delete(ChangeImpactTestRecommendation).where(
+            ChangeImpactTestRecommendation.repository_id == repo.id
+        )
+    )
+    db.execute(sql_delete(ChangeImpactItem).where(ChangeImpactItem.repository_id == repo.id))
+    db.execute(
+        sql_delete(ChangeImpactAnalysis).where(ChangeImpactAnalysis.repository_id == repo.id)
+    )
     delete_repository_graph_data(db, repository_id=repo.id)
 
     conv_ids = list(

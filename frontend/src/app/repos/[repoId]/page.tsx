@@ -319,6 +319,13 @@ function RepositoryDetailContent() {
                     Architecture Graph
                   </Link>
                   <Link
+                    href={`/repos/${detail.id}/impact`}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/15 px-3.5 text-xs font-medium text-rose-100 transition-colors hover:bg-rose-500/25"
+                  >
+                    <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                    Change Impact
+                  </Link>
+                  <Link
                     href={`/repos/${detail.id}/explorer`}
                     className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/15 px-3.5 text-xs font-medium text-cyan-100 transition-colors hover:bg-cyan-500/25"
                   >

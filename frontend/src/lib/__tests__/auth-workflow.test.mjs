@@ -384,3 +384,61 @@ test("Stage 6 Architecture Graph routes, React Flow canvas, TypeScript types, an
   );
   assert.ok(searchPage.includes("startLine=${item.start_line}"));
 });
+
+test("Stage 7 Change-Impact Analysis types, routes, React Flow canvas, and API helpers are wired cleanly", () => {
+  const impactTypesPath = path.join(SRC_ROOT, "types/impact.ts");
+  const impactCanvasPath = path.join(SRC_ROOT, "components/impact/impact-graph-canvas.tsx");
+  const impactPagePath = path.join(SRC_ROOT, "app/repos/[repoId]/impact/page.tsx");
+  const apiPath = path.join(SRC_ROOT, "lib/api.ts");
+
+  assert.ok(fs.existsSync(impactTypesPath), "Missing frontend/src/types/impact.ts");
+  assert.ok(fs.existsSync(impactCanvasPath), "Missing impact-graph-canvas.tsx");
+  assert.ok(fs.existsSync(impactPagePath), "Missing /repos/[repoId]/impact/page.tsx");
+
+  const typesSrc = fs.readFileSync(impactTypesPath, "utf-8");
+  for (const symbol of [
+    "GraphNodeType",
+    "GraphRelationshipType",
+    "GraphResolutionMethod",
+    "SymbolType",
+    "export type ChangeSourceType",
+    "export type ChangeType",
+    "export type ImpactAnalysisStatus",
+    "export type ImpactLevel",
+    "export type ImpactType",
+    "export type ImpactGraphNodeRole",
+    "export interface ImpactEvidence",
+    "export interface ChangeSet",
+    "export interface GitDiffImpactAnalysisRequest",
+    "export interface ManualSelectionImpactAnalysisRequest",
+    "export interface UnifiedDiffImpactAnalysisRequest",
+    "export type ImpactAnalysisRequest =",
+    "export interface ImpactAnalysisDetailResponse",
+    "export interface ChangeImpactItem",
+    "export interface ChangeImpactTestRecommendation",
+    "export interface ChangeImpactApiEndpoint",
+    "export interface ImpactAnalysisProgressEvent",
+  ]) {
+    assert.ok(typesSrc.includes(symbol), `Missing Stage 7 TypeScript contract: ${symbol}`);
+  }
+  assert.ok(
+    typesSrc.includes("new_file_path: string | null;"),
+    "ChangeSetItem.new_file_path must be nullable for DELETED files"
+  );
+  assert.ok(
+    !typesSrc.includes('"test" | string'),
+    "ImpactGraphNodeView.role must not contain redundant `| string`"
+  );
+
+  const apiSrc = fs.readFileSync(apiPath, "utf-8");
+  for (const endpoint of [
+    "/api/v1/repos/${repositoryId}/impact-analyses",
+    "/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}/items",
+    "/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}/tests",
+    "/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}/apis",
+    "/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}/cancel",
+    "/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}/events",
+  ]) {
+    assert.ok(apiSrc.includes(endpoint), `Missing Stage 7 API helper for ${endpoint}`);
+  }
+});

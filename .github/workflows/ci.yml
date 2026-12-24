@@ -73,7 +73,7 @@ jobs:
         working-directory: backend
         run: |
           alembic upgrade head
-          alembic downgrade 0010_chat_citation_chunk_id_not_null
+          alembic downgrade 0011_stage6_architecture_graph
           alembic upgrade head
 
       - name: Run full pytest suite (Stages 0-6 regressions)

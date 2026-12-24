@@ -38,6 +38,19 @@ import type {
   GraphStatistics,
   GraphTraversalDirection,
 } from "@/types/graph";
+import type {
+  ImpactAnalysisApisResponse,
+  ImpactAnalysisDetailResponse,
+  ImpactAnalysisItemsResponse,
+  ImpactAnalysisListResponse,
+  ImpactAnalysisProgressEvent,
+  ImpactAnalysisRequest,
+  ImpactAnalysisResponse,
+  ImpactAnalysisStatus,
+  ImpactAnalysisTestsResponse,
+  ImpactLevel,
+  ImpactType,
+} from "@/types/impact";
 import type { IndexingStatusResponse } from "@/types/indexing";
 import type { RetrievalRequest, RetrievalResponse } from "@/types/search";
 import type {
@@ -1180,4 +1193,167 @@ export async function expandRepositoryGraph(
       body: payload,
     }
   );
+}
+
+// --- Stage 7 Advanced Change-Impact Analysis API ---
+
+export async function createImpactAnalysis(
+  repositoryId: string,
+  payload: ImpactAnalysisRequest
+): Promise<ImpactAnalysisResponse> {
+  return apiRequest<ImpactAnalysisResponse>(
+    `/api/v1/repos/${repositoryId}/impact-analyses`,
+    {
+      method: "POST",
+      body: payload,
+    }
+  );
+}
+
+export async function listImpactAnalyses(
+  repositoryId: string,
+  params?: {
+    status?: ImpactAnalysisStatus;
+    revision?: string;
+    limit?: number;
+    offset?: number;
+  }
+): Promise<ImpactAnalysisListResponse> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set("status", params.status);
+  if (params?.revision) qs.set("revision", params.revision);
+  if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+  if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<ImpactAnalysisListResponse>(
+    `/api/v1/repos/${repositoryId}/impact-analyses${query}`,
+    { method: "GET" }
+  );
+}
+
+export async function fetchImpactAnalysisDetail(
+  repositoryId: string,
+  analysisId: string
+): Promise<ImpactAnalysisDetailResponse> {
+  return apiRequest<ImpactAnalysisDetailResponse>(
+    `/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}`,
+    { method: "GET" }
+  );
+}
+
+export async function fetchImpactAnalysisItems(
+  repositoryId: string,
+  analysisId: string,
+  params?: {
+    impact_level?: ImpactLevel;
+    impact_type?: ImpactType;
+    node_type?: string;
+    file_path?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }
+): Promise<ImpactAnalysisItemsResponse> {
+  const qs = new URLSearchParams();
+  if (params?.impact_level) qs.set("impact_level", params.impact_level);
+  if (params?.impact_type) qs.set("impact_type", params.impact_type);
+  if (params?.node_type) qs.set("node_type", params.node_type);
+  if (params?.file_path) qs.set("file_path", params.file_path);
+  if (params?.q) qs.set("q", params.q);
+  if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+  if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<ImpactAnalysisItemsResponse>(
+    `/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}/items${query}`,
+    { method: "GET" }
+  );
+}
+
+export async function fetchImpactAnalysisTests(
+  repositoryId: string,
+  analysisId: string
+): Promise<ImpactAnalysisTestsResponse> {
+  return apiRequest<ImpactAnalysisTestsResponse>(
+    `/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}/tests`,
+    { method: "GET" }
+  );
+}
+
+export async function fetchImpactAnalysisApis(
+  repositoryId: string,
+  analysisId: string
+): Promise<ImpactAnalysisApisResponse> {
+  return apiRequest<ImpactAnalysisApisResponse>(
+    `/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}/apis`,
+    { method: "GET" }
+  );
+}
+
+export async function cancelImpactAnalysis(
+  repositoryId: string,
+  analysisId: string
+): Promise<ImpactAnalysisResponse> {
+  return apiRequest<ImpactAnalysisResponse>(
+    `/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}/cancel`,
+    { method: "POST" }
+  );
+}
+
+export async function deleteImpactAnalysis(
+  repositoryId: string,
+  analysisId: string
+): Promise<MessageResponse> {
+  return apiRequest<MessageResponse>(
+    `/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}`,
+    { method: "DELETE" }
+  );
+}
+
+export function subscribeToImpactEvents(
+  repositoryId: string,
+  analysisId: string,
+  handlers: {
+    onProgress: (event: ImpactAnalysisProgressEvent) => void;
+    onDone?: (event: ImpactAnalysisProgressEvent) => void;
+    onError?: () => void;
+  }
+): () => void {
+  if (typeof window === "undefined" || typeof EventSource === "undefined") {
+    return () => {};
+  }
+  const source = new EventSource(
+    `${getApiBaseUrl()}/api/v1/repos/${repositoryId}/impact-analyses/${analysisId}/events`,
+    { withCredentials: true }
+  );
+
+  const parse = (ev: MessageEvent): ImpactAnalysisProgressEvent | null => {
+    try {
+      return JSON.parse(ev.data) as ImpactAnalysisProgressEvent;
+    } catch {
+      return null;
+    }
+  };
+
+  source.addEventListener("progress", (ev) => {
+    const parsed = parse(ev as MessageEvent);
+    if (parsed) handlers.onProgress(parsed);
+  });
+
+  source.addEventListener("done", (ev) => {
+    const parsed = parse(ev as MessageEvent);
+    if (parsed) {
+      handlers.onProgress(parsed);
+      handlers.onDone?.(parsed);
+    }
+    source.close();
+  });
+
+  source.onerror = () => {
+    handlers.onError?.();
+    source.close();
+  };
+
+  return () => {
+    source.close();
+  };
 }

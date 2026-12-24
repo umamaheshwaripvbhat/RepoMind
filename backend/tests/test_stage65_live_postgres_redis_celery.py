@@ -242,6 +242,10 @@ def test_live_postgresql_16_alembic_migrations_pgvector_hnsw_and_graph_tables() 
                 "graph_build_jobs",
                 "graph_nodes",
                 "graph_edges",
+                "change_impact_analyses",
+                "change_impact_items",
+                "change_impact_test_recommendations",
+                "change_impact_api_endpoints",
             ):
                 assert required in tables, f"Missing PostgreSQL table: {required}"
     finally:
@@ -266,6 +270,7 @@ def test_live_redis_and_real_celery_worker_queue_routing_and_ping() -> None:
         "app.workers.tasks.parse_repository_task",
         "app.workers.tasks.index_repository_task",
         "app.workers.tasks.build_repository_graph_task",
+        "app.workers.tasks.run_change_impact_analysis_task",
     ):
         assert task_name in routes, f"Missing task route for {task_name}"
         assert routes[task_name]["queue"] in queues
@@ -633,5 +638,300 @@ def test_live_async_celery_pipeline_and_real_failure_recovery(tmp_path: Path) ->
                         conn.execute(
                             text("DELETE FROM users WHERE id = :uid"),
                             {"uid": created_user_id},
+                        )
+            engine.dispose()
+
+
+def _make_stage7_live_zip_bytes() -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(
+            "app/helper.py",
+            (
+                "def verify_token(token: str) -> bool:\n"
+                "    return token.startswith('rm_')\n\n"
+                "def unrelated_math(a: int, b: int) -> int:\n"
+                "    return a + b\n"
+            ),
+        )
+        zf.writestr(
+            "app/auth.py",
+            (
+                "from app.helper import verify_token\n\n"
+                "def authenticate_user(email: str, token: str) -> bool:\n"
+                "    return verify_token(token)\n"
+            ),
+        )
+        zf.writestr(
+            "app/routes.py",
+            (
+                "from fastapi import APIRouter\n"
+                "from app.auth import authenticate_user\n\n"
+                "router = APIRouter()\n\n"
+                '@router.post("/login")\n'
+                "def login_handler(email: str, token: str) -> dict:\n"
+                "    return {'ok': authenticate_user(email, token)}\n"
+            ),
+        )
+        zf.writestr(
+            "tests/test_auth.py",
+            (
+                "from app.auth import authenticate_user\n\n"
+                "def test_authenticate_user() -> None:\n"
+                "    assert authenticate_user('ada@example.com', 'rm_1') is True\n"
+            ),
+        )
+        zf.writestr(
+            "tests/test_token_unrelated.py",
+            (
+                "def test_math_only() -> None:\n"
+                "    assert 2 + 2 == 4\n"
+            ),
+        )
+    return buf.getvalue()
+
+
+def test_live_stage7_celery_change_impact_persistence_failure_and_security(
+    tmp_path: Path,
+) -> None:
+    """Execute Stage 7 Change-Impact Analysis via real PostgreSQL 16 + Redis 7 + Celery worker."""
+    _require_postgres()
+    _require_redis()
+
+    fail_impact_sentinel = tmp_path / "fail_impact.sentinel"
+    overrides = {
+        "APP_ENV": "test",
+        "DATABASE_URL": TEST_DATABASE_URL,
+        "REDIS_URL": TEST_REDIS_URL,
+        "CELERY_BROKER_URL": os.getenv("CELERY_BROKER_URL", TEST_REDIS_URL),
+        "CELERY_RESULT_BACKEND": os.getenv("CELERY_RESULT_BACKEND", TEST_REDIS_URL),
+        "REPO_WORKSPACE_DIR": str(tmp_path / "repos"),
+        "BM25_INDEX_DIR": str(tmp_path / "bm25"),
+        "REPOMIND_EMBEDDER_BACKEND": "deterministic_test",
+        "REPOMIND_TEST_FAIL_IMPACT_SENTINEL": str(fail_impact_sentinel),
+    }
+    env = {**os.environ, **overrides}
+    queues = _configured_worker_queues()
+
+    engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
+    created_repo_ids: list[str] = []
+    created_workspace_ids: list[str] = []
+    created_user_ids: list[str] = []
+
+    with _temporary_env(overrides):
+        worker = _spawn_live_celery_worker(env, queues)
+        try:
+            _wait_for_worker_ready(worker, timeout_seconds=30.0)
+            from fastapi.testclient import TestClient
+
+            from app.main import app
+
+            client = TestClient(app)
+            email_owner = f"live-s7-{uuid.uuid4().hex[:8]}@repomind.dev"
+            csrf = client.get("/api/v1/auth/csrf").json()["csrf_token"]
+            reg = client.post(
+                "/api/v1/auth/register",
+                headers={"X-CSRF-Token": csrf},
+                json={
+                    "full_name": "Stage 7 Live Owner",
+                    "email": email_owner,
+                    "password": "StrongPassword!123",
+                    "confirm_password": "StrongPassword!123",
+                    "terms_accepted": True,
+                },
+            )
+            assert reg.status_code == 201, reg.text
+            csrf = reg.json()["csrf_token"]
+            ws_id = reg.json()["workspaces"][0]["id"]
+            created_workspace_ids.append(ws_id)
+            created_user_ids.append(reg.json()["user"]["id"])
+
+            # 1. Ingest -> Parse -> Build Stage 6 Architecture Graph via live Celery worker
+            up = client.post(
+                "/api/v1/repos/upload",
+                headers={"X-CSRF-Token": csrf},
+                data={"workspace_id": ws_id, "name": "live-stage7-impact"},
+                files={"file": ("s7.zip", _make_stage7_live_zip_bytes(), "application/zip")},
+            )
+            assert up.status_code == 202, up.text
+            repo_id = up.json()["repository"]["id"]
+            created_repo_ids.append(repo_id)
+
+            deadline = time.monotonic() + 45.0
+            while time.monotonic() < deadline:
+                if client.get(f"/api/v1/repos/{repo_id}").json()["status"] == "ready_for_parsing":
+                    break
+                time.sleep(0.5)
+
+            assert (
+                client.post(
+                    f"/api/v1/repos/{repo_id}/parse", headers={"X-CSRF-Token": csrf}
+                ).status_code
+                in (200, 202)
+            )
+            deadline = time.monotonic() + 45.0
+            while time.monotonic() < deadline:
+                if client.get(f"/api/v1/repos/{repo_id}/parsing-status").json()["symbol_count"] > 0:
+                    break
+                time.sleep(0.5)
+
+            assert (
+                client.post(
+                    f"/api/v1/repos/{repo_id}/graph/rebuild",
+                    headers={"X-CSRF-Token": csrf},
+                    json={"force_rebuild": True},
+                ).status_code
+                in (200, 202)
+            )
+            deadline = time.monotonic() + 45.0
+            g_ov: dict = {}
+            while time.monotonic() < deadline:
+                g_ov = client.get(f"/api/v1/repos/{repo_id}/graph").json()
+                if g_ov.get("graph_available"):
+                    break
+                time.sleep(0.5)
+            assert g_ov["graph_available"] is True, g_ov
+            active_graph_ver_id = g_ov["active_version"]["id"]
+
+            # 2. Submit Stage 7 Change-Impact Analysis via FastAPI -> Redis -> live Celery worker
+            impact_req = {
+                "source_type": "manual_selection",
+                "manual_changes": [
+                    {
+                        "file_path": "app/helper.py",
+                        "symbol_name": "verify_token",
+                        "change_type": "signature_changed",
+                    }
+                ],
+                "config": {"max_depth": 4, "min_confidence": 0.3, "enable_ai_explanation": False},
+                "idempotency_key": f"live-s7-{uuid.uuid4().hex[:8]}",
+            }
+            c_res = client.post(
+                f"/api/v1/repos/{repo_id}/impact-analyses",
+                headers={"X-CSRF-Token": csrf},
+                json=impact_req,
+            )
+            assert c_res.status_code == 202, c_res.text
+            analysis_id = c_res.json()["id"]
+
+            detail: dict = {}
+            deadline = time.monotonic() + 45.0
+            while time.monotonic() < deadline:
+                detail = client.get(
+                    f"/api/v1/repos/{repo_id}/impact-analyses/{analysis_id}"
+                ).json()
+                if detail["status"] in ("COMPLETED", "FAILED", "CANCELLED"):
+                    break
+                time.sleep(0.5)
+            assert detail["status"] == "COMPLETED", detail
+            assert detail["total_affected_nodes"] >= 2
+
+            items_res = client.get(
+                f"/api/v1/repos/{repo_id}/impact-analyses/{analysis_id}/items"
+            ).json()
+            names = {it["entity_name"] for it in items_res["items"]}
+            assert "unrelated_math" not in names, names
+            assert any(n in names for n in ("authenticate_user", "login_handler", "auth.py")), names
+
+            tests_res = client.get(
+                f"/api/v1/repos/{repo_id}/impact-analyses/{analysis_id}/tests"
+            ).json()
+            t_paths = {t["test_file_path"] for t in tests_res["items"]}
+            assert "tests/test_auth.py" in t_paths, tests_res
+            assert "tests/test_token_unrelated.py" not in t_paths, tests_res
+
+            # 3. Real live-worker failed impact analysis preserves prior COMPLETED report & graph
+            fail_impact_sentinel.write_text("inject-impact-failure", encoding="utf-8")
+            try:
+                f_res = client.post(
+                    f"/api/v1/repos/{repo_id}/impact-analyses",
+                    headers={"X-CSRF-Token": csrf},
+                    json={
+                        "source_type": "manual_selection",
+                        "manual_changes": [{"file_path": "app/helper.py"}],
+                        "idempotency_key": f"live-fail-{uuid.uuid4().hex[:8]}",
+                    },
+                )
+                assert f_res.status_code == 202, f_res.text
+                failed_id = f_res.json()["id"]
+
+                f_detail: dict = {}
+                deadline = time.monotonic() + 45.0
+                while time.monotonic() < deadline:
+                    f_detail = client.get(
+                        f"/api/v1/repos/{repo_id}/impact-analyses/{failed_id}"
+                    ).json()
+                    if f_detail["status"] in ("COMPLETED", "FAILED", "CANCELLED"):
+                        break
+                    time.sleep(0.5)
+                assert f_detail["status"] == "FAILED", f_detail
+            finally:
+                fail_impact_sentinel.unlink(missing_ok=True)
+
+            # Confirm previous completed report & active graph version remain untouched
+            prev = client.get(f"/api/v1/repos/{repo_id}/impact-analyses/{analysis_id}").json()
+            assert prev["status"] == "COMPLETED"
+            g_after = client.get(f"/api/v1/repos/{repo_id}/graph").json()
+            assert g_after["active_version"]["id"] == active_graph_ver_id
+
+            # 4. Cross-workspace isolation (outsider receives 404)
+            outsider = TestClient(app)
+            o_csrf = outsider.get("/api/v1/auth/csrf").json()["csrf_token"]
+            o_reg = outsider.post(
+                "/api/v1/auth/register",
+                headers={"X-CSRF-Token": o_csrf},
+                json={
+                    "full_name": "Stage 7 Outsider",
+                    "email": f"live-out-{uuid.uuid4().hex[:8]}@repomind.dev",
+                    "password": "StrongPassword!123",
+                    "confirm_password": "StrongPassword!123",
+                    "terms_accepted": True,
+                },
+            )
+            assert o_reg.status_code == 201
+            created_workspace_ids.append(o_reg.json()["workspaces"][0]["id"])
+            created_user_ids.append(o_reg.json()["user"]["id"])
+            assert (
+                outsider.get(
+                    f"/api/v1/repos/{repo_id}/impact-analyses/{analysis_id}"
+                ).status_code
+                == 404
+            )
+
+            # 5. Repository deletion cascade-cleans all Stage 7 tables in PostgreSQL 16
+            del_res = client.delete(
+                f"/api/v1/repos/{repo_id}", headers={"X-CSRF-Token": csrf}
+            )
+            assert del_res.status_code == 200, del_res.text
+            created_repo_ids.remove(repo_id)
+
+            with engine.connect() as conn:
+                for tbl in (
+                    "change_impact_analyses",
+                    "change_impact_items",
+                    "change_impact_test_recommendations",
+                    "change_impact_api_endpoints",
+                ):
+                    cnt = conn.execute(
+                        text(f"SELECT COUNT(*) FROM {tbl} WHERE repository_id = :rid"),
+                        {"rid": repo_id},
+                    ).scalar()
+                    assert cnt == 0, f"Leftover rows in {tbl} after repo deletion"
+        finally:
+            fail_impact_sentinel.unlink(missing_ok=True)
+            _stop_worker(worker)
+            if created_repo_ids or created_workspace_ids or created_user_ids:
+                with engine.begin() as conn:
+                    for rid in list(created_repo_ids):
+                        conn.execute(
+                            text("DELETE FROM repositories WHERE id = :rid"), {"rid": rid}
+                        )
+                    for wid in list(created_workspace_ids):
+                        conn.execute(
+                            text("DELETE FROM workspaces WHERE id = :wid"), {"wid": wid}
+                        )
+                    for uid in list(created_user_ids):
+                        conn.execute(
+                            text("DELETE FROM users WHERE id = :uid"), {"uid": uid}
                         )
             engine.dispose()

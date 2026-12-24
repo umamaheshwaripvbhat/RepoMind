@@ -421,6 +421,13 @@ export default function ArchitectureGraphExplorerPage() {
                 Code Explorer
               </Link>
               <Link
+                href={`/repos/${repoId}/impact`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 text-xs font-medium text-rose-100 hover:bg-rose-500/25"
+              >
+                <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                Change Impact
+              </Link>
+              <Link
                 href={`/chat?repoId=${repoId}`}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 text-xs font-medium text-emerald-100 hover:bg-emerald-500/25"
               >

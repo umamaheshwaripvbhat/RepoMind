@@ -1060,6 +1060,328 @@ async function installApiRouter(
       return;
     }
 
+    // Stage 7 Change-Impact Analysis endpoints
+    if (
+      path === `/api/v1/repos/${REPO_ID}/impact-analyses` &&
+      method === "GET"
+    ) {
+      await fulfillJson(route, {
+        repository_id: REPO_ID,
+        total: 0,
+        limit: 20,
+        offset: 0,
+        has_more: false,
+        items: [],
+      });
+      return;
+    }
+
+    if (
+      path === `/api/v1/repos/${REPO_ID}/impact-analyses` &&
+      method === "POST"
+    ) {
+      await fulfillJson(
+        route,
+        {
+          id: "impact-run-1",
+          repository_id: REPO_ID,
+          workspace_id: WORKSPACE_ID,
+          created_by: MOCK_USER.id,
+          status: "COMPLETED",
+          current_stage: "COMPLETED",
+          progress_pct: 100,
+          analysis_type: "manual_selection",
+          base_revision: null,
+          target_revision: "abc1234567890",
+          base_graph_version_id: null,
+          target_graph_version_id: "gver-1",
+          total_changed_files: 1,
+          total_changed_symbols: 1,
+          total_affected_nodes: 2,
+          total_affected_files: 2,
+          total_affected_modules: 1,
+          direct_impact_count: 1,
+          indirect_impact_count: 1,
+          critical_impact_count: 1,
+          high_impact_count: 1,
+          medium_impact_count: 0,
+          low_impact_count: 0,
+          unresolved_count: 0,
+          test_recommendations_count: 1,
+          api_endpoints_count: 1,
+          nodes_visited: 4,
+          edges_traversed: 3,
+          analysis_duration_ms: 42,
+          summary:
+            "Analyzed 1 changed file(s) and 1 changed symbol(s) in auth-service-demo. Identified 2 affected component(s).",
+          warnings: [
+            "Analysis uses a manually supplied change set (not a full Git revision diff).",
+          ],
+          error_code: null,
+          error_message: null,
+          events_url: `/api/v1/repos/${REPO_ID}/impact-analyses/impact-run-1/events`,
+          started_at: NOW,
+          completed_at: NOW,
+          cancelled_at: null,
+          created_at: NOW,
+          updated_at: NOW,
+        },
+        202
+      );
+      return;
+    }
+
+    if (
+      path === `/api/v1/repos/${REPO_ID}/impact-analyses/impact-run-1` &&
+      method === "GET"
+    ) {
+      await fulfillJson(route, {
+        id: "impact-run-1",
+        repository_id: REPO_ID,
+        workspace_id: WORKSPACE_ID,
+        created_by: MOCK_USER.id,
+        status: "COMPLETED",
+        current_stage: "COMPLETED",
+        progress_pct: 100,
+        analysis_type: "manual_selection",
+        base_revision: null,
+        target_revision: "abc1234567890",
+        base_graph_version_id: null,
+        target_graph_version_id: "gver-1",
+        total_changed_files: 1,
+        total_changed_symbols: 1,
+        total_affected_nodes: 2,
+        total_affected_files: 2,
+        total_affected_modules: 1,
+        direct_impact_count: 1,
+        indirect_impact_count: 1,
+        critical_impact_count: 1,
+        high_impact_count: 1,
+        medium_impact_count: 0,
+        low_impact_count: 0,
+        unresolved_count: 0,
+        test_recommendations_count: 1,
+        api_endpoints_count: 1,
+        nodes_visited: 4,
+        edges_traversed: 3,
+        analysis_duration_ms: 42,
+        summary:
+          "Analyzed 1 changed file(s) and 1 changed symbol(s) in auth-service-demo. Identified 2 affected component(s).",
+        warnings: [
+          "Analysis uses a manually supplied change set (not a full Git revision diff).",
+        ],
+        error_code: null,
+        error_message: null,
+        events_url: `/api/v1/repos/${REPO_ID}/impact-analyses/impact-run-1/events`,
+        started_at: NOW,
+        completed_at: NOW,
+        cancelled_at: null,
+        created_at: NOW,
+        updated_at: NOW,
+        repository_name: "auth-service-demo",
+        target_graph_version_key: "gver-v1",
+        base_graph_version_key: null,
+        change_set_metadata: {},
+        stage_timings_ms: { total_ms: 42 },
+        ai_explanation: null,
+        ai_explanation_metadata: { status: "disabled" },
+        scoring_methodology: "Deterministic static dependency score (0-100).",
+        static_analysis_disclaimer:
+          "Static AST and dependency graph analysis cannot prove runtime execution.",
+        graph_nodes: [
+          {
+            id: "node-fn-authenticate",
+            name: "authenticate_user",
+            qualified_name: "app/auth.py::authenticate_user",
+            node_type: "function",
+            role: "seed",
+            impact_level: null,
+            impact_score: null,
+            confidence: 1.0,
+            depth: 0,
+            file_id: FILE_AUTH_ID,
+            file_path: "app/auth.py",
+            start_line: 8,
+            end_line: 11,
+          },
+          {
+            id: "node-fn-route-login",
+            name: "login_handler",
+            qualified_name: "app/routes.py::login_handler",
+            node_type: "function",
+            role: "direct",
+            impact_level: "CRITICAL",
+            impact_score: 82.5,
+            confidence: 0.92,
+            depth: 1,
+            file_id: FILE_ROUTES_ID,
+            file_path: "app/routes.py",
+            start_line: 4,
+            end_line: 10,
+          },
+        ],
+        graph_edges: [
+          {
+            id: "edge-calls-1",
+            source_node_id: "node-fn-route-login",
+            target_node_id: "node-fn-authenticate",
+            relation_type: "CALLS",
+            confidence: 0.92,
+            resolution_method: "static_imported_symbol",
+            source_file_path: "app/routes.py",
+            source_line: 7,
+          },
+        ],
+      });
+      return;
+    }
+
+    if (
+      path === `/api/v1/repos/${REPO_ID}/impact-analyses/impact-run-1/items` &&
+      method === "GET"
+    ) {
+      await fulfillJson(route, {
+        analysis_id: "impact-run-1",
+        total: 1,
+        limit: 100,
+        offset: 0,
+        has_more: false,
+        items: [
+          {
+            id: "item-1",
+            analysis_id: "impact-run-1",
+            affected_node_id: "node-fn-route-login",
+            affected_file_id: FILE_ROUTES_ID,
+            entity_name: "login_handler",
+            qualified_name: "app/routes.py::login_handler",
+            node_type: "function",
+            file_path: "app/routes.py",
+            language: "python",
+            start_line: 4,
+            end_line: 10,
+            impact_level: "CRITICAL",
+            impact_type: "direct",
+            impact_score: 82.5,
+            confidence: 0.92,
+            traversal_depth: 1,
+            primary_relationship_type: "CALLS",
+            relationship_path: [
+              {
+                source_node_id: "node-fn-route-login",
+                source_name: "login_handler",
+                source_type: "function",
+                target_node_id: "node-fn-authenticate",
+                target_name: "authenticate_user",
+                target_type: "function",
+                relation_type: "CALLS",
+                confidence: 0.92,
+                resolution_method: "static_imported_symbol",
+                source_file_path: "app/routes.py",
+                source_line: 7,
+              },
+            ],
+            alternate_paths: [],
+            evidence: {
+              graph_version: "gver-v1",
+              seed_node_id: "node-fn-authenticate",
+              seed_qualified_name: "app/auth.py::authenticate_user",
+              source_file_path: "app/routes.py",
+              source_line: 4,
+              resolution_methods: ["static_imported_symbol"],
+              path_count: 1,
+              is_public_interface: true,
+              snippet_preview: null,
+              extra: {},
+            },
+            explanation:
+              "Changing authenticate_user may directly affect login_handler because login_handler has a CALLS relationship to authenticate_user.",
+            created_at: NOW,
+          },
+        ],
+      });
+      return;
+    }
+
+    if (
+      path === `/api/v1/repos/${REPO_ID}/impact-analyses/impact-run-1/tests` &&
+      method === "GET"
+    ) {
+      await fulfillJson(route, {
+        analysis_id: "impact-run-1",
+        total: 1,
+        message: null,
+        items: [
+          {
+            id: "test-rec-1",
+            analysis_id: "impact-run-1",
+            test_file_id: null,
+            test_file_path: "tests/test_auth.py",
+            test_name: "tests/test_auth.py::test_login_handler",
+            recommendation_type: "DIRECT_TEST_CANDIDATE",
+            confidence: 0.9,
+            evidence: {
+              graph_version: "gver-v1",
+              seed_node_id: "node-fn-authenticate",
+              seed_qualified_name: "app/auth.py::authenticate_user",
+              source_file_path: "tests/test_auth.py",
+              source_line: 3,
+              resolution_methods: ["static_imported_symbol"],
+              path_count: 1,
+              is_public_interface: false,
+              snippet_preview: null,
+              extra: {},
+            },
+            reason:
+              "Test symbol test_login_handler has a CALLS relationship to authenticate_user.",
+            created_at: NOW,
+          },
+        ],
+      });
+      return;
+    }
+
+    if (
+      path === `/api/v1/repos/${REPO_ID}/impact-analyses/impact-run-1/apis` &&
+      method === "GET"
+    ) {
+      await fulfillJson(route, {
+        analysis_id: "impact-run-1",
+        total: 1,
+        discovery_note: "Static FastAPI/Express endpoint discovery.",
+        items: [
+          {
+            id: "api-ep-1",
+            analysis_id: "impact-run-1",
+            affected_node_id: "node-fn-route-login",
+            http_method: "POST",
+            route_path: "/login",
+            interface_change_type: "dependency_only_change",
+            source_file_id: FILE_ROUTES_ID,
+            source_file_path: "app/routes.py",
+            start_line: 4,
+            end_line: 10,
+            related_symbol: "login_handler",
+            confidence: 0.92,
+            relationship_path: [],
+            evidence: {
+              graph_version: "gver-v1",
+              seed_node_id: null,
+              seed_qualified_name: null,
+              source_file_path: "app/routes.py",
+              source_line: 4,
+              resolution_methods: ["static_fastapi_decorator"],
+              path_count: 1,
+              is_public_interface: true,
+              snippet_preview: '@router.post("/login")',
+              extra: {},
+            },
+            created_at: NOW,
+          },
+        ],
+      });
+      return;
+    }
+
     await fulfillJson(
       route,
       { error: { code: "not_found", message: `Unhandled mock route: ${path}` } },
@@ -1276,5 +1598,37 @@ test.describe("RepoMind Stage 6.5 Browser-Level E2E Verification", () => {
     await expect(
       page.getByText("Architecture graph store unavailable.")
     ).toBeVisible();
+  });
+
+  test("6. Stage 7 Change-Impact Analysis dashboard: submission, dependency graph, table, tests, and API endpoints", async ({
+    page,
+  }) => {
+    const state = createInitialState(true);
+    await installApiRouter(page, state);
+
+    await page.goto(`/repos/${REPO_ID}/impact`);
+    await expect(
+      page.getByRole("heading", { name: "Configure Change-Impact Analysis" })
+    ).toBeVisible();
+
+    // Run manual change-impact analysis
+    await page
+      .getByRole("button", { name: /Run Change-Impact Analysis/i })
+      .click();
+
+    await expect(
+      page.getByRole("heading", { name: "Deterministic Impact Summary" })
+    ).toBeVisible();
+    await expect(page.getByText("login_handler").first()).toBeVisible();
+
+    // Dependency propagation React Flow canvas renders nodes and edges
+    await expect(page.locator(".react-flow__node")).toHaveCount(2);
+    await expect(page.locator(".react-flow__edge").first()).toBeVisible();
+
+    // Evidence & Provenance, Regression Tests, and Affected API Endpoints render
+    await expect(
+      page.getByText("tests/test_auth.py::test_login_handler")
+    ).toBeVisible();
+    await expect(page.getByText("/login")).toBeVisible();
   });
 });

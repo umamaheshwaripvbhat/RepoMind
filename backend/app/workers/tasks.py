@@ -12,6 +12,7 @@ from app.models.graph import GraphBuildJob, GraphBuildStatus
 from app.models.repository import IndexingJob, JobState, Repository, RepositoryStatus
 from app.services.chat_service import execute_chat_run
 from app.services.graph import execute_graph_build_job
+from app.services.impact import execute_impact_analysis_job
 from app.services.indexing_service import execute_indexing_job
 from app.services.job_events import publish_job_event
 from app.services.parsing_service import execute_parsing_job
@@ -315,6 +316,27 @@ def execute_chat_run_task(run_id: str) -> dict[str, str]:
             "status": run.status,
             "llm_provider": run.llm_provider,
             "llm_model": run.llm_model,
+        }
+    finally:
+        db.close()
+
+
+@celery_app.task(
+    name="app.workers.tasks.run_change_impact_analysis_task",
+    acks_late=True,
+    soft_time_limit=300,
+    time_limit=360,
+)
+def run_change_impact_analysis_task(analysis_id: str) -> dict[str, str | int]:
+    """Execute Stage 7 Change-Impact Analysis asynchronously on the `indexing` queue."""
+    parsed_id = UUID(analysis_id)
+    db = SessionLocal()
+    try:
+        analysis = execute_impact_analysis_job(db, analysis_id=parsed_id)
+        return {
+            "analysis_id": str(analysis.id),
+            "status": analysis.status,
+            "progress_pct": analysis.progress_pct,
         }
     finally:
         db.close()

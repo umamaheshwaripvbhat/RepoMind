@@ -40,6 +40,7 @@ celery_app.conf.update(
         "app.workers.tasks.parse_repository_task": {"queue": "indexing"},
         "app.workers.tasks.index_repository_task": {"queue": "indexing"},
         "app.workers.tasks.build_repository_graph_task": {"queue": "indexing"},
+        "app.workers.tasks.run_change_impact_analysis_task": {"queue": "indexing"},
         "app.workers.tasks.execute_chat_run_task": {"queue": "chat"},
         "app.workers.tasks.cleanup_repository_storage_task": {"queue": "default"},
     },
