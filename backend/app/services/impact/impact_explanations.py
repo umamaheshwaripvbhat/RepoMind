@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import APIError
 from app.core.secret_scanner import redact_secrets_in_text
 from app.models.impact import ImpactLevel
 from app.rag.llm.exceptions import LLMError
@@ -25,7 +27,11 @@ from app.services.impact.api_discovery import DiscoveredApiEndpoint
 from app.services.impact.impact_scoring import ScoredImpact
 from app.services.impact.impact_traversal import ImpactedNodeRecord
 from app.services.impact.test_discovery import DiscoveredTestCandidate
-from app.services.llm_budget import check_monthly_llm_budget
+from app.services.llm_budget import (
+    release_llm_budget_reservation,
+    reserve_llm_budget,
+    settle_llm_budget_reservation,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -123,20 +129,13 @@ def generate_optional_ai_explanation(
     apis: list[DiscoveredApiEndpoint],
     warnings: list[str],
     db: Session | None = None,
+    analysis_id: UUID | None = None,
+    workspace_id: UUID | None = None,
 ) -> tuple[str | None, dict[str, Any]]:
     """Optionally call Stage 5 LLM router to summarize already-established findings."""
+    reservation_key: str | None = None
     try:
         router = build_llm_router()
-        if db is not None:
-            budget_status = check_monthly_llm_budget(db, provider=router.default_provider)
-            if not budget_status.allowed:
-                return None, {
-                    "status": "fallback_budget_exceeded",
-                    "reason": (
-                        f"Monthly LLM spending limit (${budget_status.budget_usd:.2f} USD) "
-                        "reached; deterministic explanation shown."
-                    ),
-                }
         adapter = router.get_adapter(router.default_provider)
         if not adapter.is_configured():
             return None, {
@@ -190,8 +189,39 @@ def generate_optional_ai_explanation(
                 ),
             ),
         ]
-        response = adapter.generate(messages, temperature=0.1, max_tokens=500)
+        model_name = adapter.get_model_info().model
+        est_input_tokens = max(1, sum(len(m.content) for m in messages) // 4)
+
+        if db is not None:
+            reservation_key = f"impact_analysis:{analysis_id or uuid4()}"
+            try:
+                reserve_llm_budget(
+                    db,
+                    idempotency_key=reservation_key,
+                    operation_type="impact_explanation",
+                    provider=router.default_provider,
+                    model=model_name,
+                    workspace_id=workspace_id,
+                    max_input_tokens=est_input_tokens + 128,
+                    max_output_tokens=500,
+                )
+            except APIError as budget_exc:
+                return None, {
+                    "status": "fallback_budget_exceeded",
+                    "reason": budget_exc.message,
+                }
+
+        response = adapter.generate_text(messages, temperature=0.1, max_tokens=500)
         text_out = response.content.strip()
+        if db is not None and reservation_key is not None:
+            settle_llm_budget_reservation(
+                db,
+                idempotency_key=reservation_key,
+                model=response.model,
+                usage=response.usage,
+                partial_output_chars=len(text_out),
+                estimated_input_tokens=est_input_tokens,
+            )
         return text_out or None, {
             "status": "generated",
             "provider": response.provider,
@@ -201,6 +231,8 @@ def generate_optional_ai_explanation(
             "output_tokens": response.usage.output_tokens,
         }
     except (LLMError, Exception) as exc:
+        if db is not None and reservation_key is not None:
+            release_llm_budget_reservation(db, idempotency_key=reservation_key)
         logger.info(
             "Optional AI impact explanation skipped/unavailable: %s",
             exc.__class__.__name__,

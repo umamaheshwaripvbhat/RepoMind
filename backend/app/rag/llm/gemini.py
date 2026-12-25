@@ -48,12 +48,25 @@ def _extract_gemini_usage(response_obj: Any) -> LLMUsage | None:
     if meta is None:
         return None
     prompt_tok = getattr(meta, "prompt_token_count", None)
+    tool_prompt_tok = getattr(meta, "tool_use_prompt_token_count", None)
     cand_tok = getattr(meta, "candidates_token_count", None)
+    thoughts_tok = getattr(meta, "thoughts_token_count", None)
     total_tok = getattr(meta, "total_token_count", None)
-    if prompt_tok is None and cand_tok is None and total_tok is None:
+    if (
+        prompt_tok is None
+        and tool_prompt_tok is None
+        and cand_tok is None
+        and thoughts_tok is None
+        and total_tok is None
+    ):
         return None
-    in_t = int(prompt_tok) if prompt_tok is not None else None
-    out_t = int(cand_tok) if cand_tok is not None else None
+    # Include billable input (prompt + tool-use) and output (candidates + thoughts) tokens.
+    in_t: int | None = None
+    if prompt_tok is not None or tool_prompt_tok is not None:
+        in_t = int(prompt_tok or 0) + int(tool_prompt_tok or 0)
+    out_t: int | None = None
+    if cand_tok is not None or thoughts_tok is not None:
+        out_t = int(cand_tok or 0) + int(thoughts_tok or 0)
     tot_t = (
         int(total_tok)
         if total_tok is not None

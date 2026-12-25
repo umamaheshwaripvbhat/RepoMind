@@ -41,6 +41,11 @@ from app.models.impact import (
     PublicInterfaceChangeType,
     TestRecommendationType,
 )
+from app.models.llm_budget import (
+    BudgetReservationStatus,
+    LlmBudgetReservation,
+    LlmMonthlyBudgetLedger,
+)
 from app.models.parsing import (
     CodeChunk,
     CodeSymbol,
@@ -69,6 +74,7 @@ from app.models.workspace import ROLE_RANK, Workspace, WorkspaceMember, Workspac
 
 __all__ = [
     "AuthenticationAuditEvent",
+    "BudgetReservationStatus",
     "ChangeImpactAnalysis",
     "ChangeImpactApiEndpoint",
     "ChangeImpactItem",
@@ -104,6 +110,8 @@ __all__ = [
     "IndexBuildMetadata",
     "IndexingJob",
     "JobState",
+    "LlmBudgetReservation",
+    "LlmMonthlyBudgetLedger",
     "ParseStatus",
     "ParserType",
     "ParsingJobMetadata",

@@ -80,7 +80,11 @@ from app.services.chat_events import (
 )
 from app.services.graph.graph_expansion import expand_retrieved_chunks_with_graph
 from app.services.indexing_service import search_repository
-from app.services.llm_budget import check_monthly_llm_budget, enforce_monthly_llm_budget
+from app.services.llm_budget import (
+    release_llm_budget_reservation,
+    reserve_llm_budget,
+    settle_llm_budget_reservation,
+)
 from app.services.repository_service import get_repository_for_user
 from app.services.workspace_service import get_membership_or_404
 
@@ -766,9 +770,6 @@ def create_chat_run(
     ) = _resolve_workspace_defaults(db, workspace_id=repo.workspace_id, cfg=cfg)
 
     selected_provider: LLMProviderName = payload.provider or ws_provider
-    # Enforce application-level monthly USD spend guard before queueing a hosted LLM run.
-    enforce_monthly_llm_budget(db, provider=selected_provider, settings=cfg)
-
     default_models: dict[LLMProviderName, str] = {
         "gemini": cfg.gemini_model,
         "openai": cfg.openai_model,
@@ -799,7 +800,26 @@ def create_chat_run(
     }
 
     now = _utcnow()
+    run_id = uuid4()
+    # Atomically reserve conservative max request cost against the global monthly budget
+    # BEFORE persisting or queueing the run so simultaneous requests cannot exceed the cap.
+    reserve_llm_budget(
+        db,
+        idempotency_key=f"chat_run:{run_id}",
+        operation_type="chat_run",
+        provider=selected_provider,
+        model=selected_model,
+        workspace_id=repo.workspace_id,
+        max_input_tokens=int(retrieval_config["context_token_budget"])
+        + cfg.chat_history_token_budget
+        + 1000,
+        max_output_tokens=cfg.llm_max_output_tokens,
+        settings=cfg,
+        now=now,
+    )
+
     run = ChatRun(
+        id=run_id,
         conversation_id=conv.id,
         workspace_id=repo.workspace_id,
         repository_id=repo.id,
@@ -915,6 +935,7 @@ def execute_chat_run(
     user_msg = db.get(ChatMessage, run.user_message_id) if run.user_message_id else None
 
     if conv is None or repo is None or user_msg is None:
+        release_llm_budget_reservation(db, idempotency_key=f"chat_run:{run.id}")
         run.status = ChatRunStatus.FAILED.value
         run.error_code = "CHAT_CONTEXT_MISSING"
         run.error_message = "Conversation, repository, or user prompt no longer exists."
@@ -1139,30 +1160,42 @@ def execute_chat_run(
             },
         )
 
-        # 5. Enforce monthly spending guard right before invoking hosted LLM
-        budget_status = check_monthly_llm_budget(
-            db, provider=run.llm_provider, settings=cfg
+        # 5. Ensure atomic budget reservation exists before invoking hosted LLM
+        # (idempotent if already reserved at create_chat_run; prevents double-charge on retry)
+        est_input_tokens = max(
+            1, sum(len(m.content) for m in llm_messages) // 4
         )
-        if not budget_status.allowed:
-            budget_msg = (
-                f"Monthly LLM spending limit (${budget_status.budget_usd:.2f} USD) reached "
-                f"(month-to-date spend: ${budget_status.spent_usd:.4f} USD)."
+        try:
+            reserve_llm_budget(
+                db,
+                idempotency_key=f"chat_run:{run.id}",
+                operation_type="chat_run",
+                provider=run.llm_provider,
+                model=run.llm_model,
+                workspace_id=repo.workspace_id,
+                max_input_tokens=est_input_tokens + 256,
+                max_output_tokens=cfg.llm_max_output_tokens,
+                settings=cfg,
             )
+        except APIError as budget_exc:
             run.status = ChatRunStatus.FAILED.value
-            run.error_code = "LLM_MONTHLY_BUDGET_EXCEEDED"
-            run.error_message = budget_msg
+            run.error_code = budget_exc.code
+            run.error_message = budget_exc.message[:300]
             run.completed_at = _utcnow()
             db.commit()
             _emit(
                 "error",
                 {
                     "status": ChatRunStatus.FAILED.value,
-                    "error_code": "LLM_MONTHLY_BUDGET_EXCEEDED",
-                    "error_message": budget_msg,
-                    "retryable": False,
+                    "code": budget_exc.code,
+                    "message": budget_exc.message[:300],
+                    "first_token_emitted": False,
+                    "partial_saved": False,
                 },
             )
-            return
+            db.commit()
+            db.refresh(run)
+            return run
 
         # 6. Stream from provider-independent LLMRouter with strict pre-first-token fallback
         router = llm_router or build_llm_router(cfg)
@@ -1320,6 +1353,15 @@ def execute_chat_run(
             assistant_answer=citation_result.sanitized_answer,
         )
         db.commit()
+        settle_llm_budget_reservation(
+            db,
+            idempotency_key=f"chat_run:{run.id}",
+            model=stream_state.active_model,
+            usage=usage,
+            partial_output_chars=len(raw_answer),
+            estimated_input_tokens=est_input_tokens,
+            settings=cfg,
+        )
         db.refresh(run)
 
         metrics_payload = _to_metrics_response(metrics_row).model_dump(mode="json")
@@ -1388,6 +1430,18 @@ def execute_chat_run(
         run.cancelled_at = run.cancelled_at or now_cancel
         run.completed_at = now_cancel
         db.commit()
+        if partial_text or run.first_token_emitted:
+            settle_llm_budget_reservation(
+                db,
+                idempotency_key=f"chat_run:{run.id}",
+                model=run.llm_model,
+                usage=usage if usage.source == "provider_reported" else None,
+                partial_output_chars=len(partial_text),
+                estimated_input_tokens=max(1, len(user_msg.content) // 4),
+                settings=cfg,
+            )
+        else:
+            release_llm_budget_reservation(db, idempotency_key=f"chat_run:{run.id}")
         _emit(
             "cancelled",
             {
@@ -1450,6 +1504,15 @@ def execute_chat_run(
         run.error_message = safe_err
         run.completed_at = now_err
         db.commit()
+        settle_llm_budget_reservation(
+            db,
+            idempotency_key=f"chat_run:{run.id}",
+            model=run.llm_model,
+            usage=usage if usage.source == "provider_reported" else None,
+            partial_output_chars=max(1, len(partial_text)),
+            estimated_input_tokens=max(1, len(user_msg.content) // 4),
+            settings=cfg,
+        )
         _emit(
             "error",
             {
@@ -1494,6 +1557,18 @@ def execute_chat_run(
         run.error_message = safe_msg
         run.completed_at = now_fail
         db.commit()
+        if run.first_token_emitted and partial_tokens:
+            settle_llm_budget_reservation(
+                db,
+                idempotency_key=f"chat_run:{run.id}",
+                model=run.llm_model,
+                usage=usage if usage.source == "provider_reported" else None,
+                partial_output_chars=len("".join(partial_tokens)),
+                estimated_input_tokens=max(1, len(user_msg.content) // 4),
+                settings=cfg,
+            )
+        else:
+            release_llm_budget_reservation(db, idempotency_key=f"chat_run:{run.id}")
         _emit(
             "error",
             {
@@ -1525,6 +1600,7 @@ def cancel_chat_run(db: Session, *, run_id: UUID, user_id: UUID) -> ChatRunRespo
     if run.status == ChatRunStatus.QUEUED.value:
         run.status = ChatRunStatus.CANCELLED.value
         run.completed_at = now
+        release_llm_budget_reservation(db, idempotency_key=f"chat_run:{run.id}")
         publish_chat_event(
             run_id=run.id,
             event_type="cancelled",

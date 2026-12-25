@@ -743,6 +743,8 @@ def execute_impact_analysis_job(db: Session, *, analysis_id: UUID) -> ChangeImpa
                 apis=discovered_apis,
                 warnings=warnings,
                 db=db,
+                analysis_id=row.id,
+                workspace_id=repo.workspace_id,
             )
 
         # 9. Persist results atomically

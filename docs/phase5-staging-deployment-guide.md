@@ -49,12 +49,18 @@
 
 ### Application-Level Monthly Spending Guard (`LLM_MONTHLY_BUDGET_USD=20.0`)
 - Google Cloud billing alerts are advisory and delayed — RepoMind does **not** rely solely on them.
-- `backend/app/services/llm_budget.py` sums real, **provider-reported** token costs stored in PostgreSQL (`chat_run_metrics.estimated_cost_usd`) for the current UTC calendar month.
-- Once month-to-date hosted LLM spend reaches **`$20.00` USD** (`LLM_MONTHLY_BUDGET_USD=20.0`):
-  - `POST /api/v1/chat/runs` immediately rejects new hosted LLM requests with **HTTP 429 (`LLM_MONTHLY_BUDGET_EXCEEDED`)**.
-  - `execute_chat_run` re-checks the budget inside the worker before streaming so queued concurrent jobs cannot bypass the cap.
-  - Optional AI explanations in Stage 7 Change-Impact Analysis automatically fall back to deterministic explanations (`fallback_budget_exceeded`).
-  - Local `ollama` requests remain unaffected.
+- `backend/app/services/llm_budget.py` maintains a **global, cross-workspace UTC monthly ledger** (`llm_monthly_budget_ledgers` + `llm_budget_reservations`, migration `0013_llm_budget_ledger`) using PostgreSQL row-level locking (`SELECT ... FOR UPDATE`).
+- **Concurrency-Safe Atomic Reservations:** Before calling Gemini, RepoMind atomically reserves a conservative maximum request cost (`reserved_spend_usd`). Simultaneous requests are serialized on the month's ledger row so concurrent traffic cannot race past the `LLM_MONTHLY_BUDGET_USD` (`$20.00`) limit.
+- **Settlement, Release & Crash Recovery:**
+  - Completed calls settle with **application-estimated spend** computed from provider-reported billable token counts (`prompt_token_count` + `tool_use_prompt_token_count` for input; `candidates_token_count` + `thoughts_token_count` for output) multiplied by `LLM_PRICING_JSON`, releasing unused reservation headroom.
+  - Failed or pre-token cancelled calls release 100% of their reservation; mid-stream cancellations/interruptions settle a conservative partial estimate and release the unused remainder.
+  - Idempotent reservation keys (`chat_run:<id>`, `impact_analysis:<id>`) prevent retries from double-charging.
+  - Stale in-flight reservations past their 15-minute TTL (e.g., after a worker crash/restart) are automatically expired and reclaimed.
+  - Once `settled_spend_usd + reserved_spend_usd + requested_reservation_usd > $20.00`, new hosted chat runs return **HTTP 429 (`LLM_MONTHLY_BUDGET_EXCEEDED`)** and Stage 7 AI impact explanations fall back cleanly to deterministic summaries (`fallback_budget_exceeded`). Local `ollama` requests remain unaffected.
+- **Cost Accounting Distinction & Unmeasurable Usage:**
+  - **Application-estimated spend (`settled_spend_usd`):** Calculated by RepoMind from API-reported token counts × `LLM_PRICING_JSON` (not a provider invoice).
+  - **Reserved spend (`reserved_spend_usd`):** Conservative maximum USD temporarily held for active in-flight calls.
+  - **Actual provider billing:** Authoritative Google Cloud invoice. RepoMind **cannot** measure calls made with the same API key outside RepoMind, provider-side internal retries/rounding, or unbilled/aborted partial streams where the provider omits `usage_metadata`.
 
 ---
 

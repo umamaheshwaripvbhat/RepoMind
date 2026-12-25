@@ -149,7 +149,7 @@ def test_proxy_trust_network_isolation_and_dockerfiles_are_hardened() -> None:
 
 
 def test_gemini_35_flash_lite_defaults_pricing_and_monthly_spending_guard() -> None:
-    """Verify Gemini 3.5 Flash-Lite defaults, paid pricing, and $20 monthly spend guard."""
+    """Verify Gemini 3.5 Flash-Lite defaults, paid pricing, and $20 atomic monthly spend guard."""
     from datetime import UTC, datetime, timedelta
     from uuid import uuid4
 
@@ -158,10 +158,13 @@ def test_gemini_35_flash_lite_defaults_pricing_and_monthly_spending_guard() -> N
 
     from app.core.database import Base
     from app.core.exceptions import APIError
-    from app.models.chat import ChatRunMetrics
     from app.rag.llm.base import estimate_cost_from_pricing_json
     from app.rag.llm.schemas import LLMUsage
-    from app.services.llm_budget import check_monthly_llm_budget, enforce_monthly_llm_budget
+    from app.services.llm_budget import (
+        check_monthly_llm_budget,
+        reserve_llm_budget,
+        settle_llm_budget_reservation,
+    )
 
     cfg = Settings(**_valid_prod_kwargs())
     assert cfg.llm_provider == "gemini"
@@ -182,7 +185,6 @@ def test_gemini_35_flash_lite_defaults_pricing_and_monthly_spending_guard() -> N
     )
     assert cost == pytest.approx(2.80)
 
-    # Set up isolated in-memory DB to verify month-to-date spend guard
     engine = create_engine("sqlite:///:memory:", future=True)
     Base.metadata.create_all(engine)
     SessionLocal = sessionmaker(bind=engine)
@@ -191,74 +193,61 @@ def test_gemini_35_flash_lite_defaults_pricing_and_monthly_spending_guard() -> N
     prior_month = datetime(2026, 11, 20, 12, 0, 0, tzinfo=UTC)
 
     with SessionLocal() as db:
-        # Prior-month spend should NOT count toward current month's $20 cap
-        db.add(
-            ChatRunMetrics(
-                run_id=uuid4(),
-                workspace_id=uuid4(),
-                repository_id=uuid4(),
-                llm_provider="gemini",
-                llm_model="gemini-3.5-flash-lite",
-                retrieval_mode="hybrid_reranked",
-                retrieved_chunk_count=5,
-                context_chunk_count=4,
-                input_tokens=1000,
-                output_tokens=500,
-                total_tokens=1500,
-                usage_source="provider_reported",
-                estimated_cost_usd=25.0,
-                created_at=prior_month.replace(tzinfo=None),
-            )
+        # Prior-month spend ($19.00) does NOT count toward December's $20 cap
+        reserve_llm_budget(
+            db,
+            idempotency_key=f"chat_run:{uuid4()}",
+            operation_type="chat_run",
+            provider="gemini",
+            model=cfg.gemini_model,
+            estimated_max_usd=19.0,
+            settings=cfg,
+            now=prior_month,
         )
-        # Current-month spend below $20 limit ($19.50) -> allowed
-        db.add(
-            ChatRunMetrics(
-                run_id=uuid4(),
-                workspace_id=uuid4(),
-                repository_id=uuid4(),
-                llm_provider="gemini",
-                llm_model="gemini-3.5-flash-lite",
-                retrieval_mode="hybrid_reranked",
-                retrieved_chunk_count=5,
-                context_chunk_count=4,
-                input_tokens=1000,
-                output_tokens=500,
-                total_tokens=1500,
-                usage_source="provider_reported",
-                estimated_cost_usd=19.50,
-                created_at=(now - timedelta(hours=2)).replace(tzinfo=None),
-            )
+
+        # Current-month reservation & settlement below $20 ($19.50) -> allowed
+        k1 = f"chat_run:{uuid4()}"
+        reserve_llm_budget(
+            db,
+            idempotency_key=k1,
+            operation_type="chat_run",
+            provider="gemini",
+            model=cfg.gemini_model,
+            estimated_max_usd=19.50,
+            settings=cfg,
+            now=now - timedelta(hours=2),
         )
-        db.commit()
+        settle_llm_budget_reservation(
+            db,
+            idempotency_key=k1,
+            model=cfg.gemini_model,
+            usage=LLMUsage(
+                input_tokens=5_000_000,
+                output_tokens=7_200_000,
+                total_tokens=12_200_000,
+                source="provider_reported",
+            ),
+            settings=cfg,
+            now=now - timedelta(hours=1),
+        )
 
         under = check_monthly_llm_budget(db, provider="gemini", settings=cfg, now=now)
         assert under.allowed is True
-        assert under.spent_usd == pytest.approx(19.50)
+        assert under.settled_spend_usd == pytest.approx(19.50)
         assert under.remaining_usd == pytest.approx(0.50)
 
-        # Cross the $20.00 monthly cap -> new hosted LLM requests blocked with HTTP 429
-        db.add(
-            ChatRunMetrics(
-                run_id=uuid4(),
-                workspace_id=uuid4(),
-                repository_id=uuid4(),
-                llm_provider="gemini",
-                llm_model="gemini-3.5-flash-lite",
-                retrieval_mode="hybrid_reranked",
-                retrieved_chunk_count=5,
-                context_chunk_count=4,
-                input_tokens=1000,
-                output_tokens=500,
-                total_tokens=1500,
-                usage_source="provider_reported",
-                estimated_cost_usd=0.60,
-                created_at=(now - timedelta(minutes=5)).replace(tzinfo=None),
-            )
-        )
-        db.commit()
-
+        # Request exceeding remaining $0.50 -> blocked with HTTP 429
         with pytest.raises(APIError) as exc_info:
-            enforce_monthly_llm_budget(db, provider="gemini", settings=cfg, now=now)
+            reserve_llm_budget(
+                db,
+                idempotency_key=f"chat_run:{uuid4()}",
+                operation_type="chat_run",
+                provider="gemini",
+                model=cfg.gemini_model,
+                estimated_max_usd=0.60,
+                settings=cfg,
+                now=now,
+            )
         assert exc_info.value.status_code == 429
         assert exc_info.value.code == "LLM_MONTHLY_BUDGET_EXCEEDED"
 
