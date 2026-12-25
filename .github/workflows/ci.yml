@@ -146,7 +146,8 @@ jobs:
             test "$(id -u)" = "10001" &&
             test -f /app/server.js &&
             test -d /app/.next/static &&
-            test ! -d /app/node_modules/typescript &&
+            test ! -d /app/node_modules/@playwright &&
+            test ! -d /app/node_modules/eslint &&
             echo "Frontend prod image verified (non-root uid 10001, standalone server.js, no devDeps)"
           '
 
