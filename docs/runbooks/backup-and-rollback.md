@@ -19,7 +19,8 @@ OUT_DIR="/var/backups/repomind/postgres"
 mkdir -p "$OUT_DIR"
 
 # 1. Dump PostgreSQL in compressed custom format from the private container
-docker compose -f docker-compose.prod.yml exec -T db \
+./deploy/compose-prod.sh status >/dev/null
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T db \
   pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -Fc --no-owner \
   > "${OUT_DIR}/repomind_${STAMP}.dump"
 
@@ -51,7 +52,7 @@ find "$OUT_DIR" -name "repomind_*.dump.age" -mtime +14 -delete
 
 ```bash
 # 1. Stop application traffic and background workers to prevent concurrent writes
-docker compose -f docker-compose.prod.yml stop backend worker
+docker compose --env-file .env.production -f docker-compose.prod.yml stop backend worker
 
 # 2. Decrypt the target backup archive
 age -d -i /secure/path/backup.key \
@@ -59,19 +60,19 @@ age -d -i /secure/path/backup.key \
   /var/backups/repomind/postgres/repomind_<STAMP>.dump.age
 
 # 3. Restore into a clean target database (ensure pgvector & pgcrypto exist)
-docker compose -f docker-compose.prod.yml exec -T db \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T db \
   psql -U "${POSTGRES_USER}" -d postgres -c "DROP DATABASE IF EXISTS ${POSTGRES_DB}; CREATE DATABASE ${POSTGRES_DB};"
 
-docker compose -f docker-compose.prod.yml exec -T db \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T db \
   psql -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -c "CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgcrypto;"
 
-docker compose -f docker-compose.prod.yml exec -T db \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T db \
   pg_restore -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" --no-owner --single-transaction \
   < /tmp/repomind_restore.dump
 
 # 4. Remove decrypted temporary file and restart services
 rm -f /tmp/repomind_restore.dump
-docker compose -f docker-compose.prod.yml up -d backend worker
+./deploy/compose-prod.sh up backend worker
 ```
 
 ---
@@ -108,7 +109,7 @@ export REPOMIND_BACKEND_IMAGE="ghcr.io/<org>/repomind-backend:${PREV_GIT_SHA}"
 export REPOMIND_FRONTEND_IMAGE="ghcr.io/<org>/repomind-frontend:${PREV_GIT_SHA}"
 
 # 2. Recreate backend, worker, and frontend using the previous immutable images
-docker compose -f docker-compose.prod.yml up -d --no-build backend worker frontend
+./deploy/compose-prod.sh up --no-build backend worker frontend
 
 # 3. Verify health and readiness
 curl -fsS "https://${REPOMIND_DOMAIN}/api/v1/health"

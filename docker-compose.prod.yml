@@ -1,16 +1,24 @@
 name: repomind-prod
 
 # RepoMind Production Docker Compose (Preparation Only — Do Not Deploy Without Approval)
-# Key invariants:
-# - Only Caddy exposes ports 80/443 publicly; db, redis, backend, worker, frontend stay private.
-# - One-shot `migrate` service runs `alembic upgrade head` once before backend/worker start.
-# - `backend` and `worker` share identical persistent volumes (/data/repos, /data/bm25, /data/hf-cache).
-# - No hardcoded passwords or development secrets; required secrets fail fast if unset.
-# - Immutable image tags (GIT_SHA) supported for deterministic rollbacks.
+# Always invoke via `./deploy/compose-prod.sh <command>` so `--env-file .env.production`
+# is supplied consistently for Compose variable interpolation.
+#
+# Network isolation:
+# - `public`: outbound egress (backend/worker -> GitHub/Gemini) and Caddy inbound 80/443 ONLY.
+# - `proxy` (172.28.0.0/24, internal): Caddy (static 172.28.0.10) <-> frontend & backend ONLY.
+#   Uvicorn trusts ONLY `--forwarded-allow-ips 172.28.0.10`.
+# - `internal` (internal: true): private data plane for PostgreSQL 16 + pgvector & Redis 7.
 
 networks:
   public:
     driver: bridge
+  proxy:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
   internal:
     driver: bridge
     internal: true
@@ -40,8 +48,9 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     networks:
-      - public
-      - internal
+      public:
+      proxy:
+        ipv4_address: 172.28.0.10
     depends_on:
       backend:
         condition: service_healthy
@@ -136,6 +145,7 @@ services:
       REPO_WORKSPACE_DIR: /data/repos
       BM25_INDEX_DIR: /data/bm25
       HF_HOME: /data/hf-cache
+      FORWARDED_ALLOW_IPS: "172.28.0.10"
       COOKIE_SECURE: "true"
       COOKIE_SAMESITE: lax
       OMP_NUM_THREADS: "2"
@@ -145,6 +155,7 @@ services:
       - bm25_indexes:/data/bm25
       - hf_cache:/data/hf-cache
     networks:
+      - proxy
       - internal
       - public
     depends_on:
@@ -229,7 +240,7 @@ services:
       NODE_ENV: production
       NEXT_PUBLIC_API_URL: ""
     networks:
-      - internal
+      - proxy
     depends_on:
       backend:
         condition: service_healthy
