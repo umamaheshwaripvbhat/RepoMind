@@ -8,6 +8,9 @@
 
 :root {
   color-scheme: dark;
+  --font-inter: "Inter Variable";
+  --font-space-grotesk: "Space Grotesk Variable";
+  --font-jetbrains-mono: "JetBrains Mono Variable";
   --bg-canvas: #070b14;
   --bg-elevated: #0a1020;
 }
