@@ -20,6 +20,7 @@ class LLMUsage:
     output_tokens: int | None = None
     total_tokens: int | None = None
     source: Literal["provider_reported", "unavailable"] = "unavailable"
+    cached_input_tokens: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

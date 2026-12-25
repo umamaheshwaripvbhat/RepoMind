@@ -28,6 +28,7 @@ from app.services.impact.impact_scoring import ScoredImpact
 from app.services.impact.impact_traversal import ImpactedNodeRecord
 from app.services.impact.test_discovery import DiscoveredTestCandidate
 from app.services.llm_budget import (
+    mark_llm_budget_execution_started,
     release_llm_budget_reservation,
     reserve_llm_budget,
     settle_llm_budget_reservation,
@@ -134,6 +135,7 @@ def generate_optional_ai_explanation(
 ) -> tuple[str | None, dict[str, Any]]:
     """Optionally call Stage 5 LLM router to summarize already-established findings."""
     reservation_key: str | None = None
+    lease_token: str | None = None
     try:
         router = build_llm_router()
         adapter = router.get_adapter(router.default_provider)
@@ -195,7 +197,7 @@ def generate_optional_ai_explanation(
         if db is not None:
             reservation_key = f"impact_analysis:{analysis_id or uuid4()}"
             try:
-                reserve_llm_budget(
+                handle = reserve_llm_budget(
                     db,
                     idempotency_key=reservation_key,
                     operation_type="impact_explanation",
@@ -205,6 +207,12 @@ def generate_optional_ai_explanation(
                     max_input_tokens=est_input_tokens + 128,
                     max_output_tokens=500,
                 )
+                if not handle.bypassed:
+                    lease_token = mark_llm_budget_execution_started(
+                        db,
+                        idempotency_key=reservation_key,
+                        lease_token=handle.lease_token,
+                    )
             except APIError as budget_exc:
                 return None, {
                     "status": "fallback_budget_exceeded",
@@ -218,6 +226,7 @@ def generate_optional_ai_explanation(
                 db,
                 idempotency_key=reservation_key,
                 model=response.model,
+                lease_token=lease_token,
                 usage=response.usage,
                 partial_output_chars=len(text_out),
                 estimated_input_tokens=est_input_tokens,
@@ -232,7 +241,9 @@ def generate_optional_ai_explanation(
         }
     except (LLMError, Exception) as exc:
         if db is not None and reservation_key is not None:
-            release_llm_budget_reservation(db, idempotency_key=reservation_key)
+            release_llm_budget_reservation(
+                db, idempotency_key=reservation_key, lease_token=lease_token
+            )
         logger.info(
             "Optional AI impact explanation skipped/unavailable: %s",
             exc.__class__.__name__,

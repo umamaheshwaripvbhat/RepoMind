@@ -38,14 +38,14 @@ export default defineConfig({
     },
   ],
   webServer: {
+    // Note: NEXT_PUBLIC_API_URL is inlined at `next build` time (not runtime).
+    // e2e/repomind.spec.ts intercepts `**/api/v1/**` consistently for both relative
+    // standalone production builds (NEXT_PUBLIC_API_URL="") and localhost builds.
     command: existsSync(".next/standalone/server.js")
       ? `mkdir -p .next/standalone/.next && cp -R .next/static .next/standalone/.next/ && HOSTNAME=127.0.0.1 PORT=${PORT} node .next/standalone/server.js`
       : `npx next start -H 127.0.0.1 -p ${PORT}`,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
-    env: {
-      NEXT_PUBLIC_API_URL: "http://127.0.0.1:8000",
-    },
   },
 });

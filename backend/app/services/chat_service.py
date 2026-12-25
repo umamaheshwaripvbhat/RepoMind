@@ -81,7 +81,9 @@ from app.services.chat_events import (
 from app.services.graph.graph_expansion import expand_retrieved_chunks_with_graph
 from app.services.indexing_service import search_repository
 from app.services.llm_budget import (
+    mark_llm_budget_execution_started,
     release_llm_budget_reservation,
+    renew_llm_budget_reservation_lease,
     reserve_llm_budget,
     settle_llm_budget_reservation,
 )
@@ -961,6 +963,7 @@ def execute_chat_run(
     usage = LLMUsage()
     provider_error_count = 0
     partial_tokens: list[str] = []
+    budget_lease_token: str | None = None
 
     def _is_cancelled() -> bool:
         if is_chat_run_cancelled_in_redis(run.id):
@@ -1160,13 +1163,13 @@ def execute_chat_run(
             },
         )
 
-        # 5. Ensure atomic budget reservation exists before invoking hosted LLM
-        # (idempotent if already reserved at create_chat_run; prevents double-charge on retry)
+        # 5. Ensure atomic budget reservation exists & acquire execution fencing lease
+        # BEFORE invoking hosted LLM (prevents cancel/worker races & stale-worker writes)
         est_input_tokens = max(
             1, sum(len(m.content) for m in llm_messages) // 4
         )
         try:
-            reserve_llm_budget(
+            budget_handle = reserve_llm_budget(
                 db,
                 idempotency_key=f"chat_run:{run.id}",
                 operation_type="chat_run",
@@ -1177,6 +1180,17 @@ def execute_chat_run(
                 max_output_tokens=cfg.llm_max_output_tokens,
                 settings=cfg,
             )
+            if not budget_handle.bypassed:
+                budget_lease_token = mark_llm_budget_execution_started(
+                    db,
+                    idempotency_key=f"chat_run:{run.id}",
+                    lease_token=budget_handle.lease_token,
+                )
+                if budget_lease_token is None:
+                    raise LLMCancelledError(
+                        "Chat run reservation was released or cancelled before execution.",
+                        provider=run.llm_provider,
+                    )
         except APIError as budget_exc:
             run.status = ChatRunStatus.FAILED.value
             run.error_code = budget_exc.code
@@ -1235,6 +1249,12 @@ def execute_chat_run(
             if time.perf_counter() - last_hb > 3.0:
                 run.heartbeat_at = _utcnow()
                 db.commit()
+                if budget_lease_token is not None:
+                    renew_llm_budget_reservation_lease(
+                        db,
+                        idempotency_key=f"chat_run:{run.id}",
+                        lease_token=budget_lease_token,
+                    )
                 last_hb = time.perf_counter()
 
         generation_latency_ms = round((time.perf_counter() - t_gen) * 1000.0, 2)
@@ -1357,6 +1377,7 @@ def execute_chat_run(
             db,
             idempotency_key=f"chat_run:{run.id}",
             model=stream_state.active_model,
+            lease_token=budget_lease_token,
             usage=usage,
             partial_output_chars=len(raw_answer),
             estimated_input_tokens=est_input_tokens,
@@ -1435,13 +1456,18 @@ def execute_chat_run(
                 db,
                 idempotency_key=f"chat_run:{run.id}",
                 model=run.llm_model,
+                lease_token=budget_lease_token,
                 usage=usage if usage.source == "provider_reported" else None,
                 partial_output_chars=len(partial_text),
                 estimated_input_tokens=max(1, len(user_msg.content) // 4),
                 settings=cfg,
             )
         else:
-            release_llm_budget_reservation(db, idempotency_key=f"chat_run:{run.id}")
+            release_llm_budget_reservation(
+                db,
+                idempotency_key=f"chat_run:{run.id}",
+                lease_token=budget_lease_token,
+            )
         _emit(
             "cancelled",
             {
@@ -1508,6 +1534,7 @@ def execute_chat_run(
             db,
             idempotency_key=f"chat_run:{run.id}",
             model=run.llm_model,
+            lease_token=budget_lease_token,
             usage=usage if usage.source == "provider_reported" else None,
             partial_output_chars=max(1, len(partial_text)),
             estimated_input_tokens=max(1, len(user_msg.content) // 4),
@@ -1562,13 +1589,18 @@ def execute_chat_run(
                 db,
                 idempotency_key=f"chat_run:{run.id}",
                 model=run.llm_model,
+                lease_token=budget_lease_token,
                 usage=usage if usage.source == "provider_reported" else None,
                 partial_output_chars=len("".join(partial_tokens)),
                 estimated_input_tokens=max(1, len(user_msg.content) // 4),
                 settings=cfg,
             )
         else:
-            release_llm_budget_reservation(db, idempotency_key=f"chat_run:{run.id}")
+            release_llm_budget_reservation(
+                db,
+                idempotency_key=f"chat_run:{run.id}",
+                lease_token=budget_lease_token,
+            )
         _emit(
             "error",
             {
@@ -1600,7 +1632,12 @@ def cancel_chat_run(db: Session, *, run_id: UUID, user_id: UUID) -> ChatRunRespo
     if run.status == ChatRunStatus.QUEUED.value:
         run.status = ChatRunStatus.CANCELLED.value
         run.completed_at = now
-        release_llm_budget_reservation(db, idempotency_key=f"chat_run:{run.id}")
+        # Release reservation ONLY if no worker has already started calling the LLM.
+        release_llm_budget_reservation(
+            db,
+            idempotency_key=f"chat_run:{run.id}",
+            only_if_not_started=True,
+        )
         publish_chat_event(
             run_id=run.id,
             event_type="cancelled",

@@ -948,3 +948,100 @@ def test_live_stage7_celery_change_impact_persistence_failure_and_security(
                             text("DELETE FROM users WHERE id = :uid"), {"uid": uid}
                         )
             engine.dispose()
+
+
+def test_live_postgresql_16_concurrent_budget_reservations_and_first_row_race() -> None:
+    """Verify atomic PostgreSQL upsert + SELECT FOR UPDATE across separate concurrent sessions."""
+    _require_postgres()
+
+    import threading
+    from datetime import UTC, datetime
+
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core.config import Settings
+    from app.core.exceptions import APIError
+    from app.services.llm_budget import get_monthly_budget_status, reserve_llm_budget
+
+    engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True, pool_size=8, max_overflow=4)
+    SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+
+    # Use a dedicated future UTC month to test the first-ledger-row creation race cleanly.
+    test_month_dt = datetime(2099, 7, 15, 12, 0, 0, tzinfo=UTC)
+    test_month_key = "2099-07"
+    cfg = Settings(
+        app_env="test",
+        database_url=TEST_DATABASE_URL,
+        llm_provider="gemini",
+        gemini_model="gemini-3.5-flash-lite",
+        llm_monthly_budget_usd=1.00,
+    )
+
+    with engine.begin() as conn:
+        conn.execute(
+            text("DELETE FROM llm_budget_reservations WHERE month_key = :mk"),
+            {"mk": test_month_key},
+        )
+        conn.execute(
+            text("DELETE FROM llm_monthly_budget_ledgers WHERE month_key = :mk"),
+            {"mk": test_month_key},
+        )
+
+    num_threads = 6
+    barrier = threading.Barrier(num_threads)
+    outcomes: list[str] = []
+    errors: list[Exception] = []
+    lock = threading.Lock()
+
+    def _worker(idx: int) -> None:
+        with SessionLocal() as db:
+            try:
+                barrier.wait(timeout=10)
+                reserve_llm_budget(
+                    db,
+                    idempotency_key=f"live_pg_race:{test_month_key}:{idx}:{uuid.uuid4().hex[:8]}",
+                    operation_type="chat_run",
+                    provider="gemini",
+                    model="gemini-3.5-flash-lite",
+                    estimated_max_usd=0.30,
+                    settings=cfg,
+                    now=test_month_dt,
+                )
+                with lock:
+                    outcomes.append("reserved")
+            except APIError as exc:
+                assert exc.status_code == 429
+                assert exc.code == "LLM_MONTHLY_BUDGET_EXCEEDED"
+                with lock:
+                    outcomes.append("rejected")
+            except Exception as exc:
+                with lock:
+                    errors.append(exc)
+
+    threads = [threading.Thread(target=_worker, args=(i,)) for i in range(num_threads)]
+    try:
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=20)
+
+        assert not errors, f"Unexpected concurrent PostgreSQL errors: {errors}"
+        # With $1.00 cap and $0.30 per request, strictly 3 succeed ($0.90) and 3 receive 429.
+        assert outcomes.count("reserved") == 3, outcomes
+        assert outcomes.count("rejected") == 3, outcomes
+
+        with SessionLocal() as db:
+            st = get_monthly_budget_status(db, settings=cfg, now=test_month_dt)
+            assert st.reserved_spend_usd == pytest.approx(0.90)
+            assert st.committed_spend_usd <= 1.00
+    finally:
+        with engine.begin() as conn:
+            conn.execute(
+                text("DELETE FROM llm_budget_reservations WHERE month_key = :mk"),
+                {"mk": test_month_key},
+            )
+            conn.execute(
+                text("DELETE FROM llm_monthly_budget_ledgers WHERE month_key = :mk"),
+                {"mk": test_month_key},
+            )
+        engine.dispose()

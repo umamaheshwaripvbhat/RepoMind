@@ -2,10 +2,10 @@
 
 Terminology invariant (never conflate these three concepts):
 - **Reserved spend (`reserved_spend_usd`)**: Conservative maximum estimated USD cost
-  held atomically while hosted LLM requests are in flight.
+  held atomically while hosted LLM requests are queued or in flight.
 - **Application-estimated spend (`settled_spend_usd` / `settled_usd`)**: Estimated USD
-  cost computed by RepoMind from provider-reported billable token counts (or fallback
-  partial estimates when streams abort without usage metadata) multiplied by
+  cost computed by RepoMind from provider-reported billable token counts (or conservative
+  fallback estimates when streams abort/crash without usage metadata) multiplied by
   `LLM_PRICING_JSON`.
 - **Actual provider billing**: Authoritative Google Cloud / OpenAI invoice (never
   assumed identical to application estimates; external calls outside RepoMind or
@@ -33,6 +33,7 @@ class BudgetReservationStatus(enum.StrEnum):
     SETTLED = "SETTLED"
     RELEASED = "RELEASED"
     EXPIRED = "EXPIRED"
+    EXPIRED_UNCERTAIN = "EXPIRED_UNCERTAIN"
 
 
 class LlmMonthlyBudgetLedger(Base):
@@ -49,7 +50,7 @@ class LlmMonthlyBudgetLedger(Base):
 
 
 class LlmBudgetReservation(Base):
-    """Idempotent per-request budget reservation preventing concurrent overspend & double-charge."""
+    """Idempotent, lease-fenced per-request budget reservation."""
 
     __tablename__ = "llm_budget_reservations"
     __table_args__ = (
@@ -72,11 +73,20 @@ class LlmBudgetReservation(Base):
     status: Mapped[str] = mapped_column(
         String(24), nullable=False, default=BudgetReservationStatus.RESERVED.value
     )
+    lease_token: Mapped[str] = mapped_column(
+        String(64), nullable=False, default=lambda: uuid4().hex
+    )
     reserved_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     settled_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     usage_source: Mapped[str] = mapped_column(String(32), nullable=False, default="unavailable")
+    execution_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_heartbeat_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow

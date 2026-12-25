@@ -46,12 +46,20 @@ def upgrade() -> None:
         sa.Column("provider", sa.String(length=32), nullable=False),
         sa.Column("model", sa.String(length=120), nullable=False),
         sa.Column("status", sa.String(length=24), nullable=False, server_default="RESERVED"),
+        sa.Column("lease_token", sa.String(length=64), nullable=False, server_default=""),
         sa.Column("reserved_usd", sa.Float(), nullable=False, server_default="0"),
         sa.Column("settled_usd", sa.Float(), nullable=False, server_default="0"),
         sa.Column("input_tokens", sa.Integer(), nullable=True),
         sa.Column("output_tokens", sa.Integer(), nullable=True),
         sa.Column(
             "usage_source", sa.String(length=32), nullable=False, server_default="unavailable"
+        ),
+        sa.Column("execution_started_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "last_heartbeat_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("CURRENT_TIMESTAMP"),
         ),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column(

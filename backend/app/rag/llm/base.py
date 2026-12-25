@@ -60,12 +60,20 @@ def estimate_cost_from_pricing_json(
         return None
     in_rate = entry.get("input_per_1m_usd")
     out_rate = entry.get("output_per_1m_usd")
+    cached_in_rate = entry.get("cached_input_per_1m_usd")
     if in_rate is None or out_rate is None:
         return None
     try:
-        cost = (usage.input_tokens / 1_000_000.0) * float(in_rate) + (
-            usage.output_tokens / 1_000_000.0
-        ) * float(out_rate)
+        # Cached tokens are a subset of input_tokens (never additive — prevent double counting).
+        cached_tok = max(0, min(int(usage.cached_input_tokens or 0), int(usage.input_tokens)))
+        if cached_tok > 0 and cached_in_rate is not None:
+            non_cached_in = max(0, int(usage.input_tokens) - cached_tok)
+            in_cost = (non_cached_in / 1_000_000.0) * float(in_rate) + (
+                cached_tok / 1_000_000.0
+            ) * float(cached_in_rate)
+        else:
+            in_cost = (usage.input_tokens / 1_000_000.0) * float(in_rate)
+        cost = in_cost + (usage.output_tokens / 1_000_000.0) * float(out_rate)
         return round(max(0.0, cost), 8)
     except (TypeError, ValueError):
         return None
