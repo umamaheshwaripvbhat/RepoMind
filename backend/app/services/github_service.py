@@ -168,8 +168,9 @@ def validate_github_repository_access(
         "Accept": "application/vnd.github+json",
         "User-Agent": "RepoMind-Ingestion/1.0",
     }
-    if github_pat:
-        headers["Authorization"] = f"Bearer {github_pat}"
+    metadata_token = github_pat or os.getenv("GITHUB_TOKEN") or None
+    if metadata_token:
+        headers["Authorization"] = f"Bearer {metadata_token}"
 
     try:
         with httpx.Client(timeout=15.0, follow_redirects=False) as client:
