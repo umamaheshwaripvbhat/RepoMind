@@ -1,7 +1,7 @@
 """Add global monthly LLM budget ledger and atomic reservation tables.
 
 Revision ID: 0013_llm_budget_ledger
-Revises: 0012_stage7_change_impact_analysis
+Revises: 0012_stage7_change_impact
 Create Date: 2026-12-25
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0013_llm_budget_ledger"
-down_revision = "0012_stage7_change_impact_analysis"
+down_revision = "0012_stage7_change_impact"
 branch_labels = None
 depends_on = None
 
