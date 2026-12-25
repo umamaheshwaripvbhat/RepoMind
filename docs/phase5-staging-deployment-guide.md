@@ -38,7 +38,7 @@
 
 ### Configured Model & Paid Pricing
 - **Provider:** `LLM_PROVIDER=gemini` (`LLM_FALLBACK_PROVIDER=none`)
-- **Model:** `GEMINI_MODEL=gemini-3.5-flash-lite`
+- **Model:** `GEMINI_MODEL=gemini-3.5-flash-lite` *(kept configurable via environment variable; always verify current model availability with Google AI / Vertex before cutting a release — RepoMind intentionally avoids a hardcoded model shutdown denylist that would go stale)*
 - **Verified Paid API Pricing:**
   - **Input:** \$0.30 per 1M tokens
   - **Output:** \$2.50 per 1M tokens
@@ -108,10 +108,10 @@
 - If using Cloudflare DNS, keep the record **DNS-only (grey cloud)** so Caddy completes Let's Encrypt TLS directly without proxy interference.
 
 ### Caddy Basic Authentication + Optional IP Allowlist
-- Use [deploy/Caddyfile.staging.example](../deploy/Caddyfile.staging.example) as the staging Caddyfile (`./deploy/Caddyfile` mounted read-only into Caddy).
+- Set `REPOMIND_CADDYFILE=./deploy/Caddyfile.staging.example` in `.env.production` (mounts [deploy/Caddyfile.staging.example](../deploy/Caddyfile.staging.example) read-only into Caddy via `${REPOMIND_CADDYFILE:-./deploy/Caddyfile}` **without** overwriting the tracked production `deploy/Caddyfile`).
 - **Consistent Protection:** The `basic_auth` directive sits at the top of the `{$REPOMIND_DOMAIN}` site block so it protects **both** Next.js frontend routes (`/*`) and FastAPI routes (`/api/*`) uniformly.
 - **SSE Compatibility:** `flush_interval -1` stays enabled on `/api/*`. Once the browser authenticates via Basic Auth on `https://staging.<YOUR_DOMAIN>`, browser `fetch()` / `EventSource` requests on the same origin automatically attach the `Authorization: Basic ...` header alongside RepoMind's `HttpOnly` cookies and `X-CSRF-Token`, allowing SSE token streaming to work without interruption.
-- **Optional IP Allowlist:** If you have a stable client IP, uncomment the `@not_allowed` `remote_ip` block in `deploy/Caddyfile.staging.example` for defense-in-depth.
+- **Optional IP Allowlist:** If you have a stable client IP, copy `deploy/Caddyfile.staging.example` to an untracked `deploy/Caddyfile.staging.local`, uncomment the `@not_allowed` `remote_ip` block, and point `REPOMIND_CADDYFILE=./deploy/Caddyfile.staging.local`.
 
 ---
 
@@ -133,35 +133,96 @@
 - Copy only the `age1...` **public key** to the VM (`BACKUP_AGE_PUBLIC_KEY`). Keep `repomind-staging-backup.key` safely in your password manager.
 
 ### 3. Daily Encrypted Backup & R2 Upload Script
+
+> **Why this script never runs `source /opt/repomind/.env.production`:**
+> Reproducing `source` in Bash against a Docker Compose `.env.production` file containing `LLM_PRICING_JSON={"gemini-3.5-flash-lite":{"input_per_1m_usd":0.30,"output_per_1m_usd":2.50}}` and `STAGING_BASIC_AUTH_HASH=$$2a$$14$$...` exits `0` while **silently corrupting values** (stripping all JSON double-quotes from `LLM_PRICING_JSON` and expanding every `$$` in `STAGING_BASIC_AUTH_HASH` to the Bash shell PID) and risks executing arbitrary shell syntax. Instead, this script reads **only** `POSTGRES_USER` and `POSTGRES_DB` as literal data without `source` or `eval`, rejects missing/empty/duplicate keys, and validates PostgreSQL identifier syntax before invoking `pg_dump`.
+
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
-source /opt/repomind/.env.production
-source /root/.r2-backup.env   # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, R2_ENDPOINT, R2_BUCKET, BACKUP_AGE_PUBLIC_KEY
+
+ENV_FILE="/opt/repomind/.env.production"
+R2_ENV_FILE="/root/.r2-backup.env"   # chmod 600; holds AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, R2_ENDPOINT, R2_BUCKET, BACKUP_AGE_PUBLIC_KEY
+OUT_DIR="/var/backups/repomind/postgres"
+
+read_env_key() {
+  local file="$1"
+  local key="$2"
+  local count=0
+  local found=""
+  local line k v
+  [[ -r "$file" ]] || { echo "ERROR: Cannot read env file: $file" >&2; return 1; }
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ "$line" == *"="* ]] || continue
+    k="${line%%=*}"
+    v="${line#*=}"
+    if [[ "$k" == "$key" ]]; then
+      count=$((count + 1))
+      found="$v"
+    fi
+  done < "$file"
+  if [[ "$count" -eq 0 ]]; then
+    echo "ERROR: Required key '${key}' is missing from ${file}." >&2
+    return 1
+  fi
+  if [[ "$count" -gt 1 ]]; then
+    echo "ERROR: Duplicate key '${key}' found in ${file}." >&2
+    return 1
+  fi
+  if [[ -z "$found" ]]; then
+    echo "ERROR: Required key '${key}' is empty in ${file}." >&2
+    return 1
+  fi
+  printf '%s' "$found"
+}
+
+POSTGRES_USER="$(read_env_key "$ENV_FILE" POSTGRES_USER)"
+POSTGRES_DB="$(read_env_key "$ENV_FILE" POSTGRES_DB)"
+
+# Validate PostgreSQL identifiers strictly before passing to pg_dump
+if [[ ! "$POSTGRES_USER" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]]; then
+  echo "ERROR: Invalid POSTGRES_USER identifier in ${ENV_FILE}." >&2
+  exit 1
+fi
+if [[ ! "$POSTGRES_DB" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]]; then
+  echo "ERROR: Invalid POSTGRES_DB identifier in ${ENV_FILE}." >&2
+  exit 1
+fi
+
+# Read R2 credentials & age public key from root-only 0600 file (no shell eval/source)
+AWS_ACCESS_KEY_ID="$(read_env_key "$R2_ENV_FILE" AWS_ACCESS_KEY_ID)"
+AWS_SECRET_ACCESS_KEY="$(read_env_key "$R2_ENV_FILE" AWS_SECRET_ACCESS_KEY)"
+R2_ENDPOINT="$(read_env_key "$R2_ENV_FILE" R2_ENDPOINT)"
+R2_BUCKET="$(read_env_key "$R2_ENV_FILE" R2_BUCKET)"
+BACKUP_AGE_PUBLIC_KEY="$(read_env_key "$R2_ENV_FILE" BACKUP_AGE_PUBLIC_KEY)"
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-OUT_DIR="/var/backups/repomind/postgres"
 mkdir -p "$OUT_DIR"
+RAW_DUMP="${OUT_DIR}/repomind_${STAMP}.dump"
+ENC_DUMP="${OUT_DIR}/repomind_${STAMP}.dump.age"
+trap 'rm -f "$RAW_DUMP"' EXIT
 
 # 1. Dump PostgreSQL in custom compressed format
-docker compose --env-file /opt/repomind/.env.production -f /opt/repomind/docker-compose.prod.yml \
+docker compose --env-file "$ENV_FILE" -f /opt/repomind/docker-compose.prod.yml \
   exec -T db pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -Fc --no-owner \
-  > "${OUT_DIR}/repomind_${STAMP}.dump"
+  > "$RAW_DUMP"
 
 # 2. Encrypt at rest with age public key and immediately delete plaintext dump
-age -r "${BACKUP_AGE_PUBLIC_KEY}" \
-  -o "${OUT_DIR}/repomind_${STAMP}.dump.age" \
-  "${OUT_DIR}/repomind_${STAMP}.dump"
-rm -f "${OUT_DIR}/repomind_${STAMP}.dump"
+age -r "${BACKUP_AGE_PUBLIC_KEY}" -o "$ENC_DUMP" "$RAW_DUMP"
+rm -f "$RAW_DUMP"
 
 # 3. Upload encrypted archive to Cloudflare R2
 AWS_DEFAULT_REGION=auto aws s3 cp \
-  "${OUT_DIR}/repomind_${STAMP}.dump.age" \
+  "$ENC_DUMP" \
   "s3://${R2_BUCKET}/postgres/repomind_${STAMP}.dump.age" \
   --endpoint-url "${R2_ENDPOINT}"
 
 # 4. Retain local encrypted archives for 14 days (R2 lifecycle retains 30 days)
 find "$OUT_DIR" -name "repomind_*.dump.age" -mtime +14 -delete
+echo "Backup completed and uploaded: postgres/repomind_${STAMP}.dump.age"
 ```
 
 ### 4. Restore Verification Drill
@@ -222,34 +283,46 @@ systemctl restart docker
 ```
 
 ### B. Application Deployment (Run as `deploy` User)
+
+> **Release Pinning Policy:**
+> - Staging **must** check out an exact, full 40-character, CI-verified commit SHA (`APPROVED_RELEASE_SHA`) in **detached HEAD** mode — never silently deploy a moving branch HEAD.
+> - Private staging may deploy an approved, CI-verified commit directly from `phase5-staging-prep`. **Merging into `main` is a separate approval** and is not required for this private staging preparation.
+> - Set `APPROVED_RELEASE_SHA` only after the final corrective commit on `phase5-staging-prep` passes GitHub Actions CI.
+
 ```bash
 sudo mkdir -p /opt/repomind && sudo chown deploy:deploy /opt/repomind
 cd /opt/repomind
-git clone https://github.com/umamaheshwaripvbhat/RepoMind.git .
-git checkout 3db5cbfae5762609b12b81b9a24987a7b5ca8896   # Or approved Phase 5.1 merge SHA
 
-# Copy staging Caddyfile with Basic Auth (do not commit credentials)
-cp deploy/Caddyfile.staging.example deploy/Caddyfile
+# 1. Clone and fetch the staging branch, then verify and check out the exact approved SHA
+export STAGING_BRANCH="phase5-staging-prep"
+export APPROVED_RELEASE_SHA="<REPLACE_WITH_FULL_40_CHAR_CI_VERIFIED_COMMIT_SHA>"
 
-# Create .env.production with strict permissions
+git clone --no-checkout https://github.com/umamaheshwaripvbhat/RepoMind.git .
+git fetch origin "${STAGING_BRANCH}"
+git cat-file -e "${APPROVED_RELEASE_SHA}^{commit}"
+git merge-base --is-ancestor "${APPROVED_RELEASE_SHA}" "origin/${STAGING_BRANCH}"
+git checkout --detach "${APPROVED_RELEASE_SHA}"
+
+# 2. Create .env.production with strict permissions (never overwrite tracked deploy/Caddyfile)
 cp .env.production.example .env.production
 chmod 600 .env.production
 
-# Populate .env.production with:
+# 3. Populate .env.production with:
 #   REPOMIND_DOMAIN=staging.<YOUR_DOMAIN>
 #   CADDY_ACME_EMAIL=<YOUR_EMAIL>
+#   REPOMIND_CADDYFILE=./deploy/Caddyfile.staging.example
+#   STAGING_BASIC_AUTH_USER=staging
+#   STAGING_BASIC_AUTH_HASH=<bcrypt hash with EVERY $ escaped as $$>
 #   CORS_ALLOWED_ORIGINS=https://staging.<YOUR_DOMAIN>
-#   REPOMIND_BACKEND_IMAGE=repomind-backend:<GIT_SHA>
-#   REPOMIND_FRONTEND_IMAGE=repomind-frontend:<GIT_SHA>
+#   REPOMIND_BACKEND_IMAGE=repomind-backend:${APPROVED_RELEASE_SHA:0:12}
+#   REPOMIND_FRONTEND_IMAGE=repomind-frontend:${APPROVED_RELEASE_SHA:0:12}
 #   GEMINI_MODEL=gemini-3.5-flash-lite
 #   LLM_PRICING_JSON={"gemini-3.5-flash-lite":{"input_per_1m_usd":0.30,"output_per_1m_usd":2.50}}
 #   LLM_MONTHLY_BUDGET_USD=20.0
-#   STAGING_BASIC_AUTH_USER=staging
-#   STAGING_BASIC_AUTH_HASH=<bcrypt hash with $ escaped as $$>
 #   Fresh POSTGRES_PASSWORD, REDIS_PASSWORD, JWT_SECRET_KEY, ENCRYPTION_KEY, GEMINI_API_KEY
 nano .env.production
 
-# Validate, build, migrate, start, and verify
+# 4. Validate, build, migrate, start, and verify
 ./deploy/compose-prod.sh config
 ./deploy/compose-prod.sh build
 ./deploy/compose-prod.sh up db redis
@@ -257,10 +330,12 @@ nano .env.production
 ./deploy/compose-prod.sh up
 ./deploy/compose-prod.sh status
 
-# Verify HTTPS + Basic Auth + health/readiness
+# 5. Verify HTTPS + Basic Auth + health/readiness
 curl -fsS -u "${STAGING_BASIC_AUTH_USER}:${STAGING_BASIC_AUTH_PLAINTEXT}" "https://staging.<YOUR_DOMAIN>/api/v1/health"
 curl -fsS -u "${STAGING_BASIC_AUTH_USER}:${STAGING_BASIC_AUTH_PLAINTEXT}" "https://staging.<YOUR_DOMAIN>/api/v1/ready"
 ```
+
+*(Note: Self-hosting Google Fonts via `@fontsource` / `next/font/local` remains a documented future production improvement to eliminate build-time font network fetches; it is not a staging blocker.)*
 
 ---
 
@@ -317,3 +392,22 @@ Execute all 11 checks against `https://staging.<YOUR_DOMAIN>`:
 - [ ] Actual container RAM (`docker stats`) for `backend` (`--workers 2`, `2g` ceiling) and `worker` (`3g` ceiling) under concurrent ingestion + reranked search.
 - [ ] End-to-end Caddy Basic Auth + Let's Encrypt TLS + SSE streaming + `HttpOnly` cookie behavior on a real domain.
 - [ ] Live Cloudflare R2 encrypted backup upload and full restore drill.
+
+---
+
+## 9. End-of-Sprint Teardown Checklist (Strict Order)
+
+> **CRITICAL WARNING:** **NEVER destroy the DigitalOcean Droplet before Step 3 and Step 4 confirm that the final encrypted PostgreSQL backup exists in Cloudflare R2 and passes integrity/decryption verification.**
+
+Execute these steps in exact order at the end of the 5-day staging validation sprint:
+
+1. **Stop accepting new application traffic:** Stop Caddy (`docker compose --env-file .env.production -f docker-compose.prod.yml stop caddy backend worker`) so no new writes occur during the final backup.
+2. **Create the final encrypted PostgreSQL backup:** Run the daily backup script (Section 5.3) to dump PostgreSQL, encrypt with `age`, remove the plaintext dump, and upload the `.dump.age` archive to Cloudflare R2.
+3. **Verify the backup archive and its integrity:** Download the uploaded `.dump.age` locally, decrypt it with your offline `age` private key, and verify `pg_restore --list` succeeds (and optionally test-restore into a disposable `pgvector/pgvector:pg16` container), then delete the local decrypted dump.
+4. **Confirm retention in Cloudflare R2:** Verify the final `.dump.age` object is present in the R2 bucket with non-zero size and the expected 14–30 day lifecycle rule.
+5. **Stop the Compose application:** Run `./deploy/compose-prod.sh down` on the VM.
+6. **Destroy the DigitalOcean Droplet:** In DigitalOcean Control Panel, click **Destroy** on the `BLR1` Droplet *(remember: powering off does NOT stop billing — only Destroy stops compute charges)*.
+7. **Remove or disable the staging DNS `A` record:** Delete the `staging.<YOUR_DOMAIN>` `A` record at your DNS provider so it never points to a recycled IP address.
+8. **Revoke the staging Gemini API key:** Delete/revoke the staging `GEMINI_API_KEY` in Google AI Studio / Google Cloud.
+9. **Revoke or remove staging-only credentials and secrets:** Revoke the staging Cloudflare R2 write token (keep read-only access if retaining backups), delete any temporary staging SSH keys or UptimeRobot monitors, and shred local temporary files.
+10. **Review remaining cloud resources and billing:** Inspect DigitalOcean (verify 0 Droplets, 0 Volumes, 0 Snapshots, 0 Floating IPs), Cloudflare R2 usage, and Google Cloud billing to confirm no accidental recurring charges remain.

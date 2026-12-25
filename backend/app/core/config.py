@@ -4,6 +4,7 @@ All secrets (database password, JWT signing keys, LLM API keys) live exclusively
 in environment variables and are never exposed by public API endpoints.
 """
 
+import math
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlparse
@@ -185,6 +186,16 @@ class Settings(BaseSettings):
                 errors.append(
                     "OLLAMA_BASE_URL and OLLAMA_MODEL must be set when LLM_PROVIDER=ollama."
                 )
+
+        # Application-level monthly LLM budget guard must be a finite positive USD limit
+        if (
+            not math.isfinite(self.llm_monthly_budget_usd)
+            or self.llm_monthly_budget_usd <= 0.0
+        ):
+            errors.append(
+                "LLM_MONTHLY_BUDGET_USD must be a finite positive number in production "
+                "(e.g., 20.0)."
+            )
 
         # Verify PostgreSQL and Redis URLs parse cleanly (catches unencoded special characters)
         for label, url_val in (

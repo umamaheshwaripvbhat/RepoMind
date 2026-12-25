@@ -255,3 +255,138 @@ def test_gemini_35_flash_lite_defaults_pricing_and_monthly_spending_guard() -> N
         local_ok = check_monthly_llm_budget(db, provider="ollama", settings=cfg, now=now)
         assert local_ok.allowed is True
 
+
+def test_production_settings_reject_invalid_monthly_llm_budget() -> None:
+    """Reject zero, negative, NaN, inf, or non-numeric LLM_MONTHLY_BUDGET_USD in production."""
+    for bad_val in (0, 0.0, -5.0, float("nan"), float("inf"), float("-inf"), "not-a-number"):
+        kwargs = _valid_prod_kwargs()
+        kwargs["llm_monthly_budget_usd"] = bad_val
+        with pytest.raises(ValidationError):
+            Settings(**kwargs)
+
+
+def test_caddyfile_parameterization_and_staging_bcrypt_escaping() -> None:
+    """Verify Compose parameterizes Caddyfile cleanly and escaping preserves bcrypt hashes."""
+    compose = yaml.safe_load((REPO_ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8"))
+    caddy_vols = compose["services"]["caddy"]["volumes"]
+    assert "${REPOMIND_CADDYFILE:-./deploy/Caddyfile}:/etc/caddy/Caddyfile:ro" in caddy_vols
+
+    env_example = (REPO_ROOT / ".env.production.example").read_text(encoding="utf-8")
+    assert "# REPOMIND_CADDYFILE=./deploy/Caddyfile.staging.example" in env_example
+    assert "# STAGING_BASIC_AUTH_USER=staging" in env_example
+    assert "# STAGING_BASIC_AUTH_HASH=$$2a$$14$$" in env_example
+
+    # Simulate Docker Compose `$$` -> `$` unescaping on a disposable bcrypt hash
+    raw_hash = "$2a$14$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ01234"
+    compose_escaped = raw_hash.replace("$", "$$")
+    assert compose_escaped.startswith("$$2a$$14$$")
+    # Unescaping `$$` -> `$` recovers the exact 60-char bcrypt hash without truncation
+    assert compose_escaped.replace("$$", "$") == raw_hash
+
+
+def test_backup_script_env_reader_handles_json_bcrypt_and_rejects_bad_fixtures(
+    tmp_path: Path,
+) -> None:
+    """Test the exact safe non-sourcing env reader from the staging guide on disposable fixtures."""
+    import subprocess
+
+    helper_script = r"""
+set -euo pipefail
+read_env_key() {
+  local file="$1"
+  local key="$2"
+  local count=0
+  local found=""
+  local line k v
+  [[ -r "$file" ]] || { echo "ERROR: Cannot read env file: $file" >&2; return 1; }
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ "$line" == *"="* ]] || continue
+    k="${line%%=*}"
+    v="${line#*=}"
+    if [[ "$k" == "$key" ]]; then
+      count=$((count + 1))
+      found="$v"
+    fi
+  done < "$file"
+  if [[ "$count" -eq 0 ]]; then echo "MISSING:$key" >&2; return 1; fi
+  if [[ "$count" -gt 1 ]]; then echo "DUPLICATE:$key" >&2; return 1; fi
+  if [[ -z "$found" ]]; then echo "EMPTY:$key" >&2; return 1; fi
+  printf '%s' "$found"
+}
+u="$(read_env_key "$1" POSTGRES_USER)"
+d="$(read_env_key "$1" POSTGRES_DB)"
+[[ "$u" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]] || { echo "INVALID_USER" >&2; exit 1; }
+[[ "$d" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]] || { echo "INVALID_DB" >&2; exit 1; }
+printf '%s|%s\n' "$u" "$d"
+"""
+    # 1. Valid fixture with JSON pricing, $$ bcrypt hash, and shell metacharacters in other keys
+    good = tmp_path / "good.env"
+    good.write_text(
+        "POSTGRES_USER=repomind_staging\n"
+        "POSTGRES_DB=repomind_staging\n"
+        'LLM_PRICING_JSON={"gemini-3.5-flash-lite":{"input_per_1m_usd":0.30,"output_per_1m_usd":2.50}}\n'
+        "STAGING_BASIC_AUTH_HASH=$$2a$$14$$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ01234\n"
+        "UNRELATED=$(touch /tmp/should_never_execute)\n",
+        encoding="utf-8",
+    )
+    res = subprocess.run(
+        ["bash", "-c", helper_script, "_", str(good)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.strip() == "repomind_staging|repomind_staging"
+
+    # 2. Missing key rejected
+    missing = tmp_path / "missing.env"
+    missing.write_text("POSTGRES_USER=repomind_staging\n", encoding="utf-8")
+    res_m = subprocess.run(
+        ["bash", "-c", helper_script, "_", str(missing)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_m.returncode != 0 and "MISSING:POSTGRES_DB" in res_m.stderr
+
+    # 3. Empty key rejected
+    empty = tmp_path / "empty.env"
+    empty.write_text("POSTGRES_USER=repomind_staging\nPOSTGRES_DB=\n", encoding="utf-8")
+    res_e = subprocess.run(
+        ["bash", "-c", helper_script, "_", str(empty)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_e.returncode != 0 and "EMPTY:POSTGRES_DB" in res_e.stderr
+
+    # 4. Duplicate key rejected
+    dup = tmp_path / "dup.env"
+    dup.write_text(
+        "POSTGRES_USER=a\nPOSTGRES_USER=b\nPOSTGRES_DB=repomind_staging\n",
+        encoding="utf-8",
+    )
+    res_d = subprocess.run(
+        ["bash", "-c", helper_script, "_", str(dup)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_d.returncode != 0 and "DUPLICATE:POSTGRES_USER" in res_d.stderr
+
+    # 5. Invalid SQL identifier rejected
+    bad_id = tmp_path / "bad_id.env"
+    bad_id.write_text(
+        "POSTGRES_USER=repomind;drop\nPOSTGRES_DB=repomind_staging\n",
+        encoding="utf-8",
+    )
+    res_b = subprocess.run(
+        ["bash", "-c", helper_script, "_", str(bad_id)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_b.returncode != 0 and "INVALID_USER" in res_b.stderr
+

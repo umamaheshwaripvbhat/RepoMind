@@ -131,10 +131,22 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (Node 24)
 
-      - name: Validate docker-compose.prod.yml interpolation with .env.production.example
+      - name: Validate docker-compose.prod.yml interpolation (default prod + staging override)
         run: |
           cp .env.production.example .env.production
           ./deploy/compose-prod.sh config
+          # Verify default production mounts ./deploy/Caddyfile
+          docker compose --env-file .env.production -f docker-compose.prod.yml config \
+            | grep -q "deploy/Caddyfile:/etc/caddy/Caddyfile"
+          # Verify staging override mounts deploy/Caddyfile.staging.example and preserves bcrypt '$'
+          cat >> .env.production <<'EOF'
+          REPOMIND_CADDYFILE=./deploy/Caddyfile.staging.example
+          STAGING_BASIC_AUTH_USER=staging
+          STAGING_BASIC_AUTH_HASH=$$2a$$14$$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ01234
+          EOF
+          RENDERED="$(docker compose --env-file .env.production -f docker-compose.prod.yml config)"
+          printf '%s\n' "$RENDERED" | grep -q "deploy/Caddyfile.staging.example:/etc/caddy/Caddyfile"
+          printf '%s\n' "$RENDERED" | grep -qF '$2a$14$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ01234'
           rm -f .env.production
 
       - name: Validate deploy/Caddyfile and deploy/Caddyfile.staging.example syntax
