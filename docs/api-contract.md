@@ -289,7 +289,7 @@ Chat execution runs inside a **dedicated background Celery worker queue (`chat`)
   "assistant_message_id": null,
   "status": "QUEUED",
   "llm_provider": "gemini",
-  "llm_model": "gemini-2.5-flash",
+  "llm_model": "gemini-3.5-flash-lite",
   "events_url": "/api/v1/chat/runs/c41d.../events"
 }
 ```

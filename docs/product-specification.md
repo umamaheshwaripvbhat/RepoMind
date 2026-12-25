@@ -89,7 +89,7 @@ Every feature below is aligned with our finalized technical decisions and delive
 - **Metadata Filtering:** Supports filtering by `repository`, `file` (or path prefix), `language`, and `branch`.
 
 ### 3.9 Provider-Independent AI Chat with Citations & Resilient SSE Streaming
-- **Primary LLM Provider:** **Google Gemini** (via configurable model name, e.g., `gemini-2.5-flash`), built behind a clean **provider-independent LLM adapter interface** supporting:
+- **Primary LLM Provider:** **Google Gemini** (via configurable model name, e.g., `gemini-3.5-flash-lite`), built behind a clean **provider-independent LLM adapter interface** supporting:
   - **Google Gemini** (initial default)
   - **OpenAI**
   - **Local Ollama models**

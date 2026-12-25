@@ -1,0 +1,313 @@
+# RepoMind — Phase 5.1: Final Private Staging Deployment Guide
+
+> **Verified `main` Commit:** `3db5cbfae5762609b12b81b9a24987a7b5ca8896` (`3db5cbf`)  
+> **Portfolio Milestone Preserved:** `92fcd993d04096a78b72e3fadb318e1078129533` (`92fcd99`)  
+> **Preparation Branch:** `phase5-staging-prep` (no changes to `main`)  
+> **Status:** Planning & configuration preparation only. **No hosting purchased, no VM provisioned, no DNS configured, no secrets or API keys created, no R2 bucket created, and nothing deployed.**
+
+---
+
+## 1. Recommended Staging Architecture & Hosting Provider
+
+### Hosting Selection
+- **Provider:** **DigitalOcean**
+- **Region:** **Bengaluru (`BLR1`)** — local Indian region near Bengaluru *(note: actual round-trip latency will be measured during staging verification rather than assumed upfront)*.
+- **Instance:** **Basic Droplet — Regular**
+  - **8 vCPU** (shared)
+  - **16 GB RAM**
+  - **320 GB SSD**
+  - **6 TB outbound transfer**
+  - **Current listed base price:** **\$96.00/month** (\$0.14286/hour, 672-hour monthly cap).
+- **Operating System:** Ubuntu 24.04 LTS (x86_64).
+- **Deployment Cadence:** **Five-day validation sprint (120 hours)** rather than continuous 24/7 hosting. Destroy the Droplet immediately after validation completes to stop compute billing *(powering off a Droplet does NOT stop billing)*.
+
+### Stack Topology (Single VM, Docker Compose Production Config)
+- **Caddy 2.9** (`caddy:2.9-alpine`, static `172.28.0.10` on internal `proxy` network): Automatic HTTPS for `staging.<YOUR_DOMAIN>`, **HTTP Basic Auth** (plus optional IP allowlist) protecting both frontend and `/api/*`, and `flush_interval -1` for unbuffered SSE streaming.
+- **Next.js 15 Standalone Frontend** (`frontend/Dockerfile.prod`, non-root `nextjs` UID `10001`, 512 MiB limit).
+- **FastAPI Backend** (`backend/Dockerfile.prod`, non-root `appuser` UID `10001`, `FORWARDED_ALLOW_IPS=172.28.0.10`, 2 GiB limit).
+- **Celery Worker** (`backend/Dockerfile.prod`, `--concurrency=1 --max-tasks-per-child=50`, queues `default,indexing,chat,evals`, 3 GiB limit).
+- **PostgreSQL 16 + pgvector** (`pgvector/pgvector:pg16`, private `internal` network only, 2 GiB limit).
+- **Redis 7** (`redis:7-alpine`, private `internal` network only, AOF + `noeviction` + password auth, 384 MiB limit).
+- **Shared Persistent Storage:** Identical named volumes mounted into both `backend` and `worker` for `/data/repos`, `/data/bm25`, and `/data/hf-cache`.
+
+---
+
+## 2. Gemini Model Migration & Application-Level Spending Guard
+
+> **Important:** `gemini-2.5-flash` was shut down on **December 1, 2026**. Staging and application defaults have been migrated to **`gemini-3.5-flash-lite`** on the **paid API tier** (required for private/staging repository data privacy and higher rate limits).
+
+### Configured Model & Paid Pricing
+- **Provider:** `LLM_PROVIDER=gemini` (`LLM_FALLBACK_PROVIDER=none`)
+- **Model:** `GEMINI_MODEL=gemini-3.5-flash-lite`
+- **Verified Paid API Pricing:**
+  - **Input:** \$0.30 per 1M tokens
+  - **Output:** \$2.50 per 1M tokens
+- **Pricing Configuration (`LLM_PRICING_JSON`):**
+  ```json
+  {"gemini-3.5-flash-lite":{"input_per_1m_usd":0.30,"output_per_1m_usd":2.50}}
+  ```
+
+### Application-Level Monthly Spending Guard (`LLM_MONTHLY_BUDGET_USD=20.0`)
+- Google Cloud billing alerts are advisory and delayed — RepoMind does **not** rely solely on them.
+- `backend/app/services/llm_budget.py` sums real, **provider-reported** token costs stored in PostgreSQL (`chat_run_metrics.estimated_cost_usd`) for the current UTC calendar month.
+- Once month-to-date hosted LLM spend reaches **`$20.00` USD** (`LLM_MONTHLY_BUDGET_USD=20.0`):
+  - `POST /api/v1/chat/runs` immediately rejects new hosted LLM requests with **HTTP 429 (`LLM_MONTHLY_BUDGET_EXCEEDED`)**.
+  - `execute_chat_run` re-checks the budget inside the worker before streaming so queued concurrent jobs cannot bypass the cap.
+  - Optional AI explanations in Stage 7 Change-Impact Analysis automatically fall back to deterministic explanations (`fallback_budget_exceeded`).
+  - Local `ollama` requests remain unaffected.
+
+---
+
+## 3. Cost & Budget Breakdown (Compute vs Total Estimated Costs)
+
+> **Important Disclaimer:** All totals below are **estimates** based on published base rates as of December 2026. Final bills depend on actual measured runtime hours, token usage, exchange rates, bank FX fees, and applicable taxes — no total monthly bill is guaranteed without measured usage.
+
+### A. Five-Day Validation Sprint Estimate (120 Hours — Recommended)
+
+| Cost Category | Calculation / Assumption | Estimated Base (USD) |
+| :--- | :--- | ---: |
+| **Compute Only (DigitalOcean BLR1 16 GB)** | `120 hrs × $0.14286/hr` (destroy Droplet after Day 5) | **\$17.14** |
+| **Off-Machine Backups (Cloudflare R2)** | 10 GB free storage + free Class A/B ops (staging dumps <500 MB) | **\$0.00** |
+| **Staging Domain** | Owned domain required (if buying a new `.dev`/`.com`: ~\$10–\$15/yr upfront, ~\$0.20 amortized over 5 days) | **\$0.00** *(if reusing owned domain)* or **~\$12.00 upfront/yr** |
+| **Gemini Paid API (`gemini-3.5-flash-lite`)** | ~200–500 test chat turns (~4.5k in / 700 out ≈ \$0.0031/turn); hard app guard at \$20.00 | **\$0.62 – \$1.55** *(capped at \$20.00)* |
+| **Subtotal (Before Taxes & Domain Upfront)** | Compute + R2 + expected API usage | **\$17.76 – \$18.69** |
+| **Estimated Taxes & Card FX (~18% GST + ~2–3.5% FX)** | Applies if billed to an Indian GST profile / INR card | **+\$3.55 – \$4.00** |
+| **Total Estimated 5-Day Sprint Cost** | Excluding annual domain purchase if you already own one | **~\$21 – \$23** *(or ~\$33–\$38 if purchasing a new annual domain)* |
+
+### B. 30-Day Continuous Hosting Estimate (Reference Only)
+
+| Cost Category | Calculation / Assumption | Estimated Base (USD) |
+| :--- | :--- | ---: |
+| **Compute Only (DigitalOcean BLR1 16 GB)** | Monthly cap (`672 hrs × $0.14286/hr`) | **\$96.00** |
+| **Off-Machine Backups (Cloudflare R2)** | <10 GB encrypted `pg_dump` archives (free tier; \$0.015/GB-mo above 10 GB) | **\$0.00** |
+| **Domain (Amortized)** | ~\$10–\$15/year | **~\$1.00 – \$1.25** |
+| **Gemini Paid API (`gemini-3.5-flash-lite`)** | Moderate staging (~1,000–3,000 turns/mo); hard app cap at \$20.00 | **\$3.10 – \$9.30** *(capped at \$20.00)* |
+| **Subtotal (Before Taxes)** | | **\$100.10 – \$106.55** |
+| **Estimated Taxes & Card FX (~18% GST + ~2–3.5% FX)** | Indian billing / international USD card | **+\$20.00 – \$23.00** |
+| **Total Estimated 30-Day Cost** | Subject to actual measured usage | **~\$120 – \$130 / month** *(up to ~\$145 if full \$20 API cap is spent)* |
+
+### C. Potential Additional Charges to Watch For
+- **Forgetting to destroy the Droplet:** Stopping/powering off a Droplet still incurs the full \$0.14286/hr compute charge; you must **Destroy** it when the sprint ends.
+- **DigitalOcean Automated Backups / Snapshots:** Optional DO backups add +20% (~\$19.20/mo); snapshots cost \$0.06/GB-month. Leave DO backups off and use encrypted Cloudflare R2 `pg_dump` instead.
+- **Outbound Transfer Overages:** Above 6 TB/month costs \$0.01/GB (unlikely in private staging).
+- **International Card Markup:** Indian credit/debit cards typically add 2%–3.5% forex markup + GST on the forex fee when charged in USD.
+
+---
+
+## 4. Private Staging Access & Domain Requirements
+
+### Domain Requirement (`staging.<YOUR_DOMAIN>`)
+- Automatic HTTPS via Caddy / Let's Encrypt **requires a real domain you own** with DNS control.
+- Use a dedicated subdomain such as `staging.<YOUR_DOMAIN>` with a DNS `A` record pointing to the Droplet's public IPv4 (TTL `300s`).
+- If using Cloudflare DNS, keep the record **DNS-only (grey cloud)** so Caddy completes Let's Encrypt TLS directly without proxy interference.
+
+### Caddy Basic Authentication + Optional IP Allowlist
+- Use [deploy/Caddyfile.staging.example](../deploy/Caddyfile.staging.example) as the staging Caddyfile (`./deploy/Caddyfile` mounted read-only into Caddy).
+- **Consistent Protection:** The `basic_auth` directive sits at the top of the `{$REPOMIND_DOMAIN}` site block so it protects **both** Next.js frontend routes (`/*`) and FastAPI routes (`/api/*`) uniformly.
+- **SSE Compatibility:** `flush_interval -1` stays enabled on `/api/*`. Once the browser authenticates via Basic Auth on `https://staging.<YOUR_DOMAIN>`, browser `fetch()` / `EventSource` requests on the same origin automatically attach the `Authorization: Basic ...` header alongside RepoMind's `HttpOnly` cookies and `X-CSRF-Token`, allowing SSE token streaming to work without interruption.
+- **Optional IP Allowlist:** If you have a stable client IP, uncomment the `@not_allowed` `remote_ip` block in `deploy/Caddyfile.staging.example` for defense-in-depth.
+
+---
+
+## 5. Off-Machine Encrypted Backups (Cloudflare R2 + `age`)
+
+> **Note:** Do **not** create an R2 account or bucket until staging is approved.
+
+### 1. Cloudflare R2 Bucket Setup (Manual, Post-Approval)
+1. In Cloudflare Dashboard → **R2 Object Storage**, create a private bucket (e.g., `repomind-staging-backups`, Asia-Pacific location hint).
+2. Under **R2 → Manage R2 API Tokens**, create a **scoped API token** with **Object Read & Write** permission restricted strictly to `repomind-staging-backups`.
+3. Configure a **Bucket Lifecycle Rule** to automatically expire objects older than **30 days** (minimum 14 days).
+4. Record your R2 endpoint URL (`https://<ACCOUNT_ID>.r2.cloudflarestorage.com`), Access Key ID, and Secret Access Key (store only on the staging VM in `/root/.r2-backup.env` with `chmod 600`).
+
+### 2. Encryption with `age`
+- Generate the `age` keypair **on your local laptop** (never store the private key on the staging VM):
+  ```bash
+  age-keygen -o repomind-staging-backup.key
+  ```
+- Copy only the `age1...` **public key** to the VM (`BACKUP_AGE_PUBLIC_KEY`). Keep `repomind-staging-backup.key` safely in your password manager.
+
+### 3. Daily Encrypted Backup & R2 Upload Script
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+source /opt/repomind/.env.production
+source /root/.r2-backup.env   # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, R2_ENDPOINT, R2_BUCKET, BACKUP_AGE_PUBLIC_KEY
+
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+OUT_DIR="/var/backups/repomind/postgres"
+mkdir -p "$OUT_DIR"
+
+# 1. Dump PostgreSQL in custom compressed format
+docker compose --env-file /opt/repomind/.env.production -f /opt/repomind/docker-compose.prod.yml \
+  exec -T db pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -Fc --no-owner \
+  > "${OUT_DIR}/repomind_${STAMP}.dump"
+
+# 2. Encrypt at rest with age public key and immediately delete plaintext dump
+age -r "${BACKUP_AGE_PUBLIC_KEY}" \
+  -o "${OUT_DIR}/repomind_${STAMP}.dump.age" \
+  "${OUT_DIR}/repomind_${STAMP}.dump"
+rm -f "${OUT_DIR}/repomind_${STAMP}.dump"
+
+# 3. Upload encrypted archive to Cloudflare R2
+AWS_DEFAULT_REGION=auto aws s3 cp \
+  "${OUT_DIR}/repomind_${STAMP}.dump.age" \
+  "s3://${R2_BUCKET}/postgres/repomind_${STAMP}.dump.age" \
+  --endpoint-url "${R2_ENDPOINT}"
+
+# 4. Retain local encrypted archives for 14 days (R2 lifecycle retains 30 days)
+find "$OUT_DIR" -name "repomind_*.dump.age" -mtime +14 -delete
+```
+
+### 4. Restore Verification Drill
+1. Download the latest `.dump.age` from R2 via `aws s3 cp --endpoint-url "${R2_ENDPOINT}"`.
+2. Decrypt using your offline private key (`age -d -i repomind-staging-backup.key -o /tmp/restore.dump repomind_<STAMP>.dump.age`).
+3. Restore into a disposable `pgvector/pgvector:pg16` container with `CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgcrypto;` and `pg_restore --no-owner --single-transaction`.
+4. Verify `SELECT extversion FROM pg_extension WHERE extname='vector';` and row counts in `repositories`, `code_chunks`, and `graph_nodes`.
+5. Delete `/tmp/restore.dump` immediately.
+
+---
+
+## 6. Secure Ubuntu 24.04 VM Setup & Exact Staging Deploy Commands
+
+### A. Host Hardening (Run as `root` on Fresh Ubuntu 24.04 Droplet)
+```bash
+apt-get update && apt-get upgrade -y
+apt-get install -y ca-certificates curl gnupg ufw fail2ban unattended-upgrades age git awscli
+
+adduser --disabled-password --gecos "" deploy
+usermod -aG sudo deploy
+mkdir -p /home/deploy/.ssh && chmod 700 /home/deploy/.ssh
+cp /root/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
+chown -R deploy:deploy /home/deploy/.ssh && chmod 600 /home/deploy/.ssh/authorized_keys
+
+cat >/etc/ssh/sshd_config.d/99-repomind-hardening.conf <<'EOF'
+PermitRootLogin no
+PasswordAuthentication no
+PubkeyAuthentication yes
+X11Forwarding no
+MaxAuthTries 3
+EOF
+sshd -t && systemctl reload ssh
+
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow 22/tcp     # Prefer restricting to your IP: ufw allow from <YOUR_IP>/32 to any port 22 proto tcp
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw --force enable
+systemctl enable --now fail2ban
+
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+echo 'vm.swappiness=10' > /etc/sysctl.d/99-repomind-swap.conf && sysctl -p /etc/sysctl.d/99-repomind-swap.conf
+
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+chmod a+r /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+  > /etc/apt/sources.list.d/docker.list
+apt-get update && apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+usermod -aG docker deploy
+
+cat >/etc/docker/daemon.json <<'EOF'
+{"log-driver":"json-file","log-opts":{"max-size":"20m","max-file":"5"}}
+EOF
+systemctl restart docker
+```
+
+### B. Application Deployment (Run as `deploy` User)
+```bash
+sudo mkdir -p /opt/repomind && sudo chown deploy:deploy /opt/repomind
+cd /opt/repomind
+git clone https://github.com/umamaheshwaripvbhat/RepoMind.git .
+git checkout 3db5cbfae5762609b12b81b9a24987a7b5ca8896   # Or approved Phase 5.1 merge SHA
+
+# Copy staging Caddyfile with Basic Auth (do not commit credentials)
+cp deploy/Caddyfile.staging.example deploy/Caddyfile
+
+# Create .env.production with strict permissions
+cp .env.production.example .env.production
+chmod 600 .env.production
+
+# Populate .env.production with:
+#   REPOMIND_DOMAIN=staging.<YOUR_DOMAIN>
+#   CADDY_ACME_EMAIL=<YOUR_EMAIL>
+#   CORS_ALLOWED_ORIGINS=https://staging.<YOUR_DOMAIN>
+#   REPOMIND_BACKEND_IMAGE=repomind-backend:<GIT_SHA>
+#   REPOMIND_FRONTEND_IMAGE=repomind-frontend:<GIT_SHA>
+#   GEMINI_MODEL=gemini-3.5-flash-lite
+#   LLM_PRICING_JSON={"gemini-3.5-flash-lite":{"input_per_1m_usd":0.30,"output_per_1m_usd":2.50}}
+#   LLM_MONTHLY_BUDGET_USD=20.0
+#   STAGING_BASIC_AUTH_USER=staging
+#   STAGING_BASIC_AUTH_HASH=<bcrypt hash with $ escaped as $$>
+#   Fresh POSTGRES_PASSWORD, REDIS_PASSWORD, JWT_SECRET_KEY, ENCRYPTION_KEY, GEMINI_API_KEY
+nano .env.production
+
+# Validate, build, migrate, start, and verify
+./deploy/compose-prod.sh config
+./deploy/compose-prod.sh build
+./deploy/compose-prod.sh up db redis
+./deploy/compose-prod.sh migrate
+./deploy/compose-prod.sh up
+./deploy/compose-prod.sh status
+
+# Verify HTTPS + Basic Auth + health/readiness
+curl -fsS -u "${STAGING_BASIC_AUTH_USER}:${STAGING_BASIC_AUTH_PLAINTEXT}" "https://staging.<YOUR_DOMAIN>/api/v1/health"
+curl -fsS -u "${STAGING_BASIC_AUTH_USER}:${STAGING_BASIC_AUTH_PLAINTEXT}" "https://staging.<YOUR_DOMAIN>/api/v1/ready"
+```
+
+---
+
+## 7. Staging Acceptance Tests (11 Mandatory Checks)
+
+Execute all 11 checks against `https://staging.<YOUR_DOMAIN>`:
+
+1. **HTTPS, Basic Auth & Secure Cookies:** Verify unauthenticated requests return `401` (Basic Auth), authenticated HTTPS loads with valid Let's Encrypt TLS, `Strict-Transport-Security` is set, login issues host-only `HttpOnly; Secure; SameSite=Lax` cookies, zero tokens exist in `localStorage`/`sessionStorage`, and mutating API calls require `X-CSRF-Token`.
+2. **Login & Authentication:** Register a test user, confirm automatic personal workspace creation, log out, log back in, verify silent refresh rotation, and test logout-all.
+3. **GitHub Repository Ingestion:** Ingest a public repository (e.g., `https://github.com/pallets/itsdangerous`) and confirm live progress through `QUEUED → FETCHING → SCANNING → PARSING → CHUNKING → EMBEDDING → BM25_INDEXING → COMPLETED`.
+4. **Tree-sitter Parsing:** Open File Explorer and Symbol Inspector; confirm Python/JS/TS symbols and 1-based inclusive line ranges render accurately.
+5. **BM25 & Vector Search:** Query Search Playground across `vector`, `bm25`, `hybrid`, and `hybrid_reranked` modes; confirm 384-dim `BAAI/bge-small-en-v1.5` scores, `bm25s` scores, RRF scores, and rerank scores.
+6. **AI Chat, Citations & Spending Guard:** Ask an architecture question using `gemini-3.5-flash-lite`; verify SSE streams smoothly through Caddy Basic Auth (`flush_interval -1`), `[E1]` citations jump to exact source lines, provider-reported token usage and `estimated_cost_usd` are recorded, and verify the `$20.00` spending guard blocks requests when tested with a temporary low budget threshold.
+7. **Architecture Graph:** Render React Flow graph, inspect node/edge details (`static_verified` vs `inferred`), expand neighborhood, and run a graph rebuild.
+8. **Change-Impact Analysis:** Run manual selection and unified diff analysis; verify impacted symbols, regression test candidates, API endpoints, confidence scores, and static-analysis limitations.
+9. **Celery Background Jobs & Memory Ceiling:** Monitor `docker stats` during concurrent ingestion + search + chat; verify `worker < 3g`, `backend < 2g`, zero OOM kills, and `/api/v1/ready` remains `200`.
+10. **Persistent Storage:** Run `./deploy/compose-prod.sh down && ./deploy/compose-prod.sh up`; confirm PostgreSQL data, `/data/repos`, `/data/bm25`, and `/data/hf-cache` survive intact without re-downloading models or re-indexing.
+11. **Backup & Restore:** Run the `pg_dump` + `age` + Cloudflare R2 upload script, download and decrypt the archive, restore into a disposable `pgvector/pgvector:pg16` container, and verify row counts + `vector` extension.
+
+---
+
+## 8. Beginner-Friendly Final Readiness Checklist
+
+### 1. Accounts You Must Create
+- [ ] **DigitalOcean account** (for the Bengaluru `BLR1` 16 GB Basic Droplet).
+- [ ] **Domain registrar / DNS account** (e.g., Cloudflare Registrar) — only if you do not already own a domain.
+- [ ] **Google AI Studio / Google Cloud paid-tier billing account** (for `gemini-3.5-flash-lite` API key + billing alert).
+- [ ] **Cloudflare account** (for free-tier R2 encrypted backups).
+- [ ] **UptimeRobot or Better Stack free account** (optional, for `/api/v1/health` & `/api/v1/ready` checks).
+
+### 2. Information You Must Provide
+- [ ] Your owned domain name for `staging.<YOUR_DOMAIN>`.
+- [ ] Your ops email address for `CADDY_ACME_EMAIL`.
+- [ ] Your SSH public key (`~/.ssh/id_ed25519.pub`) to log into the Droplet.
+- [ ] *(Optional)* Your static public IP address if you also want IP allowlisting in Caddy.
+
+### 3. Secrets You Must Generate (Only After Provisioning — Never Commit to Git)
+- [ ] `POSTGRES_PASSWORD` (`openssl rand -hex 32`)
+- [ ] `REDIS_PASSWORD` (`openssl rand -hex 32`)
+- [ ] `JWT_SECRET_KEY` (`openssl rand -hex 48`)
+- [ ] `ENCRYPTION_KEY` (`python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`)
+- [ ] `GEMINI_API_KEY` (paid-tier server-side key from Google AI Studio / GCP)
+- [ ] `STAGING_BASIC_AUTH_USER` & `STAGING_BASIC_AUTH_HASH` (`caddy hash-password`)
+- [ ] `age` backup keypair (`age-keygen -o repomind-staging-backup.key` — keep private key off the VM)
+- [ ] Scoped Cloudflare R2 API Access Key ID & Secret Access Key
+
+### 4. What Hosting Will Cost (Estimates Only)
+- **5-day validation sprint (recommended):** **\$17.14 compute**; **~\$21–\$23 total** including expected Gemini API usage + ~18% GST + card FX (plus ~\$10–\$15/yr upfront if buying a new domain).
+- **30-day continuous hosting:** **\$96.00 compute**; **~\$120–\$130/month total** including expected Gemini API usage + taxes/FX (hard app-level LLM cap at **\$20.00/mo**).
+
+### 5. What Remains Unverified Until Staging Runs
+- [ ] Actual network latency from Bengaluru to the `BLR1` Droplet.
+- [ ] Live `gemini-3.5-flash-lite` response quality, streaming latency, and token usage on real repositories.
+- [ ] Actual container RAM (`docker stats`) for `backend` (`--workers 2`, `2g` ceiling) and `worker` (`3g` ceiling) under concurrent ingestion + reranked search.
+- [ ] End-to-end Caddy Basic Auth + Let's Encrypt TLS + SSE streaming + `HttpOnly` cookie behavior on a real domain.
+- [ ] Live Cloudflare R2 encrypted backup upload and full restore drill.

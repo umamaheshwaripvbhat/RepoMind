@@ -188,7 +188,7 @@ def check_login_rate_limit(redis_client, ip_address: str, max_per_minute: int = 
 def estimate_query_cost_usd(prompt_tokens: int, completion_tokens: int, model: str) -> float:
     """Calculate estimated dollar cost from prompt and completion token counts."""
     rates = {
-        "gemini-2.5-flash": (0.00015, 0.00060),
+        "gemini-3.5-flash-lite": (0.00030, 0.00250),
         "gpt-4o-mini": (0.00015, 0.00060),
         "ollama": (0.0, 0.0),
     }

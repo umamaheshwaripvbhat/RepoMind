@@ -162,7 +162,7 @@ Every adapter implements:
 ### Supported Providers & Fallback
 | Provider | Role | Config Environment Variables |
 | :--- | :--- | :--- |
-| **Google Gemini** | **Primary / Default** | `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash` |
+| **Google Gemini** | **Primary / Default** | `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite` |
 | **OpenAI** | Supported Switch / Fallback | `OPENAI_API_KEY`, `OPENAI_MODEL=gpt-4o-mini` |
 | **Local Ollama** | Supported Local / Zero-Cost Switch / Fallback | `OLLAMA_BASE_URL=http://host.docker.internal:11434`, `OLLAMA_MODEL=qwen2.5-coder:7b` |
 

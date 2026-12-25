@@ -40,7 +40,7 @@ def estimate_cost_from_pricing_json(
 
     Never fabricates pricing assumptions or estimates when provider usage is unavailable.
     Expected `pricing_json` format:
-      {"gemini-2.5-flash": {"input_per_1m_usd": 0.15, "output_per_1m_usd": 0.60}}
+      {"gemini-3.5-flash-lite": {"input_per_1m_usd": 0.30, "output_per_1m_usd": 2.50}}
     """
     if (
         usage.source != "provider_reported"

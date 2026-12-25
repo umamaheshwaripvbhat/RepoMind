@@ -144,7 +144,7 @@ class _ScriptedGemini(BaseLLMAdapter):
         return True
 
     def get_model_info(self, model: str | None = None) -> LLMModelInfo:
-        return LLMModelInfo(provider="gemini", model=model or "gemini-2.5-flash")
+        return LLMModelInfo(provider="gemini", model=model or "gemini-3.5-flash-lite")
 
     def generate_text(self, messages, **kwargs):  # type: ignore[no-untyped-def]
         raise NotImplementedError
@@ -156,12 +156,12 @@ class _ScriptedGemini(BaseLLMAdapter):
         yield LLMStreamChunk(
             delta="Authentication invokes helper logic [E1] and token verification [E2].",
             provider="gemini",
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
         )
         yield LLMStreamChunk(
             is_final=True,
             provider="gemini",
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             usage=LLMUsage(
                 input_tokens=410,
                 output_tokens=32,
@@ -227,7 +227,7 @@ def stage6_env(
         repo_workspace_dir=str(tmp_path / "repos"),
         jwt_secret_key=SecretStr("stage6-jwt-secret-key-minimum-32-chars!!"),
         gemini_api_key=SecretStr("fake-gemini-key-stage6"),
-        gemini_model="gemini-2.5-flash",
+        gemini_model="gemini-3.5-flash-lite",
         llm_provider="gemini",
         llm_fallback_provider="none",
         cookie_secure=False,

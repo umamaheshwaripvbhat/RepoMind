@@ -277,7 +277,7 @@ def test_gemini_openai_ollama_adapters_streaming_structured_and_errors() -> None
 
     gemini = GeminiLLMAdapter(
         api_key="test-gemini-key",
-        default_model="gemini-2.5-flash",
+        default_model="gemini-3.5-flash-lite",
         client_factory=lambda _k, _t: SimpleNamespace(models=_FakeGeminiModels()),
     )
     chunks = list(gemini.stream_text([LLMMessage("system", "sys"), LLMMessage("user", "q")]))
@@ -414,22 +414,22 @@ def test_gemini_openai_ollama_adapters_streaming_structured_and_errors() -> None
         input_tokens=1000, output_tokens=500, total_tokens=1500, source="provider_reported"
     )
     assert (
-        estimate_cost_from_pricing_json(model="gemini-2.5-flash", usage=u, pricing_json="{}")
+        estimate_cost_from_pricing_json(model="gemini-3.5-flash-lite", usage=u, pricing_json="{}")
         is None
     )
     pricing = json.dumps(
-        {"gemini-2.5-flash": {"input_per_1m_usd": 0.15, "output_per_1m_usd": 0.60}}
+        {"gemini-3.5-flash-lite": {"input_per_1m_usd": 0.30, "output_per_1m_usd": 2.50}}
     )
     assert estimate_cost_from_pricing_json(
-        model="gemini-2.5-flash", usage=u, pricing_json=pricing
-    ) == pytest.approx(0.00045)
+        model="gemini-3.5-flash-lite", usage=u, pricing_json=pricing
+    ) == pytest.approx(0.00155)
 
 
 def test_router_fallback_before_first_token_and_no_fallback_mid_stream() -> None:
     # Case A: Primary fails BEFORE first token -> fallback succeeds cleanly
     primary_fail = _ScriptedLLMAdapter(
         provider="gemini",
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         fail_before_first_token=LLMRateLimitError("429", provider="gemini"),
     )
     fallback_ok = _ScriptedLLMAdapter(
@@ -456,7 +456,7 @@ def test_router_fallback_before_first_token_and_no_fallback_mid_stream() -> None
     # Case B: Primary fails AFTER first token emitted -> NEVER falls back!
     primary_mid_fail = _ScriptedLLMAdapter(
         provider="gemini",
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         tokens=["Partial ", "never-reached"],
         fail_after_tokens=(1, LLMProviderError("upstream reset", provider="gemini")),
     )
@@ -663,7 +663,7 @@ def stage5_env(tmp_path: Path) -> Generator[tuple[Session, _FakeRedis, Settings]
         openai_api_key=None,
         cookie_secure=False,
         llm_pricing_json=json.dumps(
-            {"gemini-2.5-flash": {"input_per_1m_usd": 0.15, "output_per_1m_usd": 0.60}}
+            {"gemini-3.5-flash-lite": {"input_per_1m_usd": 0.30, "output_per_1m_usd": 2.50}}
         ),
         rate_limit_login_per_minute=100,
         rate_limit_register_per_minute=100,
@@ -803,7 +803,7 @@ def test_end_to_end_stage5_chat_sse_replay_citations_cancel_retry_feedback_and_s
     assert "super-secret-gemini-api-key-never-expose" not in providers_res.text
     by_p = {p["provider"]: p for p in providers_res.json()}
     assert by_p["gemini"]["configured"] is True
-    assert by_p["gemini"]["default_model"] == "gemini-2.5-flash"
+    assert by_p["gemini"]["default_model"] == "gemini-3.5-flash-lite"
     # Unconfigured provider returns null default_model (no artificial model name)
     assert by_p["openai"]["configured"] is False
     assert by_p["openai"]["default_model"] is None
@@ -837,7 +837,7 @@ def test_end_to_end_stage5_chat_sse_replay_citations_cancel_retry_feedback_and_s
     )
     assert patch_cfg.status_code == 200
     assert patch_cfg.json()["default_provider"] == "gemini"
-    assert patch_cfg.json()["default_model"] == "gemini-2.5-flash"
+    assert patch_cfg.json()["default_model"] == "gemini-3.5-flash-lite"
     assert patch_cfg.json()["default_top_k"] == 6
     assert (
         outsider.patch(
@@ -886,7 +886,7 @@ def test_end_to_end_stage5_chat_sse_replay_citations_cancel_retry_feedback_and_s
 
     scripted_gemini = _ScriptedLLMAdapter(
         provider="gemini",
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         tokens=[
             "JWT validation is implemented in ",
             "`validate_jwt_token` [E1] and NOT in fake [E99].",
@@ -1094,7 +1094,7 @@ def test_end_to_end_stage5_chat_sse_replay_citations_cancel_retry_feedback_and_s
 
     cancel_adapter = _ScriptedLLMAdapter(
         provider="gemini",
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         tokens=["First chunk ", "second chunk never emitted"],
         on_token_hook=_cancel_after_first,
     )
@@ -1133,7 +1133,7 @@ def test_end_to_end_stage5_chat_sse_replay_citations_cancel_retry_feedback_and_s
     fail_run_id = fail_req.json()["id"]
     mid_fail_adapter = _ScriptedLLMAdapter(
         provider="gemini",
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         tokens=["Partial token before disconnect ", "never emitted"],
         fail_after_tokens=(1, LLMProviderError("upstream disconnect", provider="gemini")),
     )
@@ -1177,7 +1177,7 @@ def test_end_to_end_stage5_chat_sse_replay_citations_cancel_retry_feedback_and_s
 def test_optional_live_gemini_smoke() -> None:
     adapter = GeminiLLMAdapter(
         api_key=os.environ["GEMINI_API_KEY"],
-        default_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+        default_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
     )
     res = adapter.generate_text(
         [LLMMessage("user", "Reply with exactly: REPOMIND_OK")],

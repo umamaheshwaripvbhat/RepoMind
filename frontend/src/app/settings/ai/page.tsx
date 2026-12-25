@@ -289,7 +289,7 @@ export default function AIProviderSettingsPage() {
                       value={defaultModel}
                       disabled={!config.can_edit_defaults || saving}
                       onChange={(e) => setDefaultModel(e.target.value)}
-                      placeholder="e.g., gemini-2.5-flash"
+                      placeholder="e.g., gemini-3.5-flash-lite"
                     />
                   </div>
 

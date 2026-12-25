@@ -14,6 +14,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from sqlalchemy.orm import Session
+
 from app.core.secret_scanner import redact_secrets_in_text
 from app.models.impact import ImpactLevel
 from app.rag.llm.exceptions import LLMError
@@ -23,6 +25,7 @@ from app.services.impact.api_discovery import DiscoveredApiEndpoint
 from app.services.impact.impact_scoring import ScoredImpact
 from app.services.impact.impact_traversal import ImpactedNodeRecord
 from app.services.impact.test_discovery import DiscoveredTestCandidate
+from app.services.llm_budget import check_monthly_llm_budget
 
 logger = logging.getLogger(__name__)
 
@@ -119,10 +122,21 @@ def generate_optional_ai_explanation(
     tests: list[DiscoveredTestCandidate],
     apis: list[DiscoveredApiEndpoint],
     warnings: list[str],
+    db: Session | None = None,
 ) -> tuple[str | None, dict[str, Any]]:
     """Optionally call Stage 5 LLM router to summarize already-established findings."""
     try:
         router = build_llm_router()
+        if db is not None:
+            budget_status = check_monthly_llm_budget(db, provider=router.default_provider)
+            if not budget_status.allowed:
+                return None, {
+                    "status": "fallback_budget_exceeded",
+                    "reason": (
+                        f"Monthly LLM spending limit (${budget_status.budget_usd:.2f} USD) "
+                        "reached; deterministic explanation shown."
+                    ),
+                }
         adapter = router.get_adapter(router.default_provider)
         if not adapter.is_configured():
             return None, {

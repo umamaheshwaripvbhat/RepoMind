@@ -626,7 +626,7 @@ async function installApiRouter(
     if (path === "/api/v1/chat/configuration" && method === "GET") {
       await fulfillJson(route, {
         default_provider: "gemini",
-        default_model: "gemini-2.5-flash",
+        default_model: "gemini-3.5-flash-lite",
         fallback_providers: ["openai"],
         default_retrieval_mode: "hybrid_reranked",
         default_top_k: 6,
@@ -637,7 +637,7 @@ async function installApiRouter(
             provider: "gemini",
             display_name: "Google Gemini",
             configured: true,
-            default_model: "gemini-2.5-flash",
+            default_model: "gemini-3.5-flash-lite",
             status_message: "Configured via server GEMINI_API_KEY",
           },
           {
@@ -695,7 +695,7 @@ async function installApiRouter(
       const runMetrics = {
         run_id: RUN_ID,
         llm_provider: "gemini",
-        llm_model: "gemini-2.5-flash",
+        llm_model: "gemini-3.5-flash-lite",
         retrieval_mode: "hybrid_reranked",
         retrieved_chunk_count: 2,
         context_chunk_count: 2,
@@ -786,7 +786,7 @@ async function installApiRouter(
           status: "QUEUED",
           trace_id: "trace-e2e-1",
           llm_provider: "gemini",
-          llm_model: "gemini-2.5-flash",
+          llm_model: "gemini-3.5-flash-lite",
           fallback_used: false,
           fallback_from_provider: null,
           first_token_emitted: false,

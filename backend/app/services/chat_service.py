@@ -80,6 +80,7 @@ from app.services.chat_events import (
 )
 from app.services.graph.graph_expansion import expand_retrieved_chunks_with_graph
 from app.services.indexing_service import search_repository
+from app.services.llm_budget import check_monthly_llm_budget, enforce_monthly_llm_budget
 from app.services.repository_service import get_repository_for_user
 from app.services.workspace_service import get_membership_or_404
 
@@ -765,6 +766,9 @@ def create_chat_run(
     ) = _resolve_workspace_defaults(db, workspace_id=repo.workspace_id, cfg=cfg)
 
     selected_provider: LLMProviderName = payload.provider or ws_provider
+    # Enforce application-level monthly USD spend guard before queueing a hosted LLM run.
+    enforce_monthly_llm_budget(db, provider=selected_provider, settings=cfg)
+
     default_models: dict[LLMProviderName, str] = {
         "gemini": cfg.gemini_model,
         "openai": cfg.openai_model,
@@ -1135,7 +1139,32 @@ def execute_chat_run(
             },
         )
 
-        # 5. Stream from provider-independent LLMRouter with strict pre-first-token fallback
+        # 5. Enforce monthly spending guard right before invoking hosted LLM
+        budget_status = check_monthly_llm_budget(
+            db, provider=run.llm_provider, settings=cfg
+        )
+        if not budget_status.allowed:
+            budget_msg = (
+                f"Monthly LLM spending limit (${budget_status.budget_usd:.2f} USD) reached "
+                f"(month-to-date spend: ${budget_status.spent_usd:.4f} USD)."
+            )
+            run.status = ChatRunStatus.FAILED.value
+            run.error_code = "LLM_MONTHLY_BUDGET_EXCEEDED"
+            run.error_message = budget_msg
+            run.completed_at = _utcnow()
+            db.commit()
+            _emit(
+                "error",
+                {
+                    "status": ChatRunStatus.FAILED.value,
+                    "error_code": "LLM_MONTHLY_BUDGET_EXCEEDED",
+                    "error_message": budget_msg,
+                    "retryable": False,
+                },
+            )
+            return
+
+        # 6. Stream from provider-independent LLMRouter with strict pre-first-token fallback
         router = llm_router or build_llm_router(cfg)
         t_gen = time.perf_counter()
         stream_state, chunk_iter = router.stream_with_fallback(

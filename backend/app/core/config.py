@@ -87,7 +87,7 @@ class Settings(BaseSettings):
     llm_provider: Literal["gemini", "openai", "ollama"] = "gemini"
     llm_fallback_provider: Literal["gemini", "openai", "ollama", "none"] = "ollama"
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     openai_api_key: SecretStr | None = None
     openai_model: str = "gpt-4o-mini"
     ollama_base_url: str = "http://localhost:11434"
@@ -102,8 +102,12 @@ class Settings(BaseSettings):
     )
     chat_default_top_k: int = Field(default=6, ge=1, le=20)
     chat_default_candidate_limit: int = Field(default=30, ge=5, le=100)
-    # Optional JSON map: {"model_name": {"input_per_1m_usd": 0.15, "output_per_1m_usd": 0.60}}
-    llm_pricing_json: str = "{}"
+    # JSON map of per-1M token USD rates for provider-reported usage tracking
+    llm_pricing_json: str = (
+        '{"gemini-3.5-flash-lite":{"input_per_1m_usd":0.30,"output_per_1m_usd":2.50}}'
+    )
+    # Application-level monthly spending cap in USD (0 disables the guard)
+    llm_monthly_budget_usd: float = Field(default=20.0, ge=0.0)
 
     # --- Architecture Graph & Graph-Enhanced RAG Config (Stage 6+) ---
     graph_schema_version: str = "1.0"

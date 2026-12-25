@@ -146,3 +146,123 @@ def test_proxy_trust_network_isolation_and_dockerfiles_are_hardened() -> None:
     assert ".next/static" in fe_df
     assert 'CMD ["node", "server.js"]' in fe_df
     assert "USER nextjs" in fe_df
+
+
+def test_gemini_35_flash_lite_defaults_pricing_and_monthly_spending_guard() -> None:
+    """Verify Gemini 3.5 Flash-Lite defaults, paid pricing, and $20 monthly spend guard."""
+    from datetime import UTC, datetime, timedelta
+    from uuid import uuid4
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core.database import Base
+    from app.core.exceptions import APIError
+    from app.models.chat import ChatRunMetrics
+    from app.rag.llm.base import estimate_cost_from_pricing_json
+    from app.rag.llm.schemas import LLMUsage
+    from app.services.llm_budget import check_monthly_llm_budget, enforce_monthly_llm_budget
+
+    cfg = Settings(**_valid_prod_kwargs())
+    assert cfg.llm_provider == "gemini"
+    assert cfg.gemini_model == "gemini-3.5-flash-lite"
+    assert cfg.llm_monthly_budget_usd == pytest.approx(20.0)
+
+    # Verified paid API pricing: $0.30 / 1M input, $2.50 / 1M output
+    usage = LLMUsage(
+        input_tokens=1_000_000,
+        output_tokens=1_000_000,
+        total_tokens=2_000_000,
+        source="provider_reported",
+    )
+    cost = estimate_cost_from_pricing_json(
+        model=cfg.gemini_model,
+        usage=usage,
+        pricing_json=cfg.llm_pricing_json,
+    )
+    assert cost == pytest.approx(2.80)
+
+    # Set up isolated in-memory DB to verify month-to-date spend guard
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(engine)
+    SessionLocal = sessionmaker(bind=engine)
+
+    now = datetime(2026, 12, 25, 12, 0, 0, tzinfo=UTC)
+    prior_month = datetime(2026, 11, 20, 12, 0, 0, tzinfo=UTC)
+
+    with SessionLocal() as db:
+        # Prior-month spend should NOT count toward current month's $20 cap
+        db.add(
+            ChatRunMetrics(
+                run_id=uuid4(),
+                workspace_id=uuid4(),
+                repository_id=uuid4(),
+                llm_provider="gemini",
+                llm_model="gemini-3.5-flash-lite",
+                retrieval_mode="hybrid_reranked",
+                retrieved_chunk_count=5,
+                context_chunk_count=4,
+                input_tokens=1000,
+                output_tokens=500,
+                total_tokens=1500,
+                usage_source="provider_reported",
+                estimated_cost_usd=25.0,
+                created_at=prior_month.replace(tzinfo=None),
+            )
+        )
+        # Current-month spend below $20 limit ($19.50) -> allowed
+        db.add(
+            ChatRunMetrics(
+                run_id=uuid4(),
+                workspace_id=uuid4(),
+                repository_id=uuid4(),
+                llm_provider="gemini",
+                llm_model="gemini-3.5-flash-lite",
+                retrieval_mode="hybrid_reranked",
+                retrieved_chunk_count=5,
+                context_chunk_count=4,
+                input_tokens=1000,
+                output_tokens=500,
+                total_tokens=1500,
+                usage_source="provider_reported",
+                estimated_cost_usd=19.50,
+                created_at=(now - timedelta(hours=2)).replace(tzinfo=None),
+            )
+        )
+        db.commit()
+
+        under = check_monthly_llm_budget(db, provider="gemini", settings=cfg, now=now)
+        assert under.allowed is True
+        assert under.spent_usd == pytest.approx(19.50)
+        assert under.remaining_usd == pytest.approx(0.50)
+
+        # Cross the $20.00 monthly cap -> new hosted LLM requests blocked with HTTP 429
+        db.add(
+            ChatRunMetrics(
+                run_id=uuid4(),
+                workspace_id=uuid4(),
+                repository_id=uuid4(),
+                llm_provider="gemini",
+                llm_model="gemini-3.5-flash-lite",
+                retrieval_mode="hybrid_reranked",
+                retrieved_chunk_count=5,
+                context_chunk_count=4,
+                input_tokens=1000,
+                output_tokens=500,
+                total_tokens=1500,
+                usage_source="provider_reported",
+                estimated_cost_usd=0.60,
+                created_at=(now - timedelta(minutes=5)).replace(tzinfo=None),
+            )
+        )
+        db.commit()
+
+        with pytest.raises(APIError) as exc_info:
+            enforce_monthly_llm_budget(db, provider="gemini", settings=cfg, now=now)
+        assert exc_info.value.status_code == 429
+        assert exc_info.value.code == "LLM_MONTHLY_BUDGET_EXCEEDED"
+
+        # Local Ollama calls remain permitted even when hosted monthly budget is reached
+        local_ok = check_monthly_llm_budget(db, provider="ollama", settings=cfg, now=now)
+        assert local_ok.allowed is True
+

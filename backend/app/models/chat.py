@@ -144,7 +144,9 @@ class ChatRun(Base):
     celery_task_id: Mapped[str | None] = mapped_column(String(155), index=True, nullable=True)
     trace_id: Mapped[str] = mapped_column(String(64), nullable=False, default=lambda: uuid4().hex)
     llm_provider: Mapped[str] = mapped_column(String(30), nullable=False, default="gemini")
-    llm_model: Mapped[str] = mapped_column(String(120), nullable=False, default="gemini-2.5-flash")
+    llm_model: Mapped[str] = mapped_column(
+        String(120), nullable=False, default="gemini-3.5-flash-lite"
+    )
     fallback_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     fallback_from_provider: Mapped[str | None] = mapped_column(String(30), nullable=True)
     first_token_emitted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

@@ -1,0 +1,57 @@
+# RepoMind Private Staging Reverse Proxy (Caddy 2.9+)
+# - Automatic HTTPS via Let's Encrypt for staging.<YOUR_DOMAIN>
+# - Protects BOTH frontend routes (/*) and backend API/SSE routes (/api/*)
+#   consistently with HTTP Basic Authentication.
+# - Optional IP allowlist block (uncomment if you have a stable client IP).
+# - Preserves `flush_interval -1` so SSE token streaming works without buffering.
+#
+# Generate the bcrypt password hash on the staging VM (never commit the hash):
+#   docker run --rm caddy:2.9-alpine caddy hash-password --plaintext 'REPLACE_WITH_STRONG_STAGING_PASS'
+# Set STAGING_BASIC_AUTH_USER and STAGING_BASIC_AUTH_HASH in .env.production
+# (escape `$` as `$$` in .env.production for Docker Compose interpolation).
+
+{
+	email {$CADDY_ACME_EMAIL}
+}
+
+{$REPOMIND_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Optional IP allowlist (uncomment and set your static IP/CIDR if available;
+	# note: Let's Encrypt HTTP-01 challenges are handled automatically by Caddy
+	# before site-block matchers run):
+	# @not_allowed {
+	# 	not remote_ip 203.0.113.10/32
+	# }
+	# respond @not_allowed "Forbidden" 403
+
+	# Private staging gate covering BOTH frontend pages and /api/* endpoints
+	basic_auth {
+		{$STAGING_BASIC_AUTH_USER} {$STAGING_BASIC_AUTH_HASH}
+	}
+
+	# Backend API & SSE streams (chat runs, ingestion jobs, impact events)
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			flush_interval -1
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# Next.js standalone production frontend
+	handle {
+		reverse_proxy frontend:3000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}

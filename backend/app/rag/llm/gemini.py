@@ -105,7 +105,7 @@ class GeminiLLMAdapter(BaseLLMAdapter):
         self,
         *,
         api_key: str | None,
-        default_model: str = "gemini-2.5-flash",
+        default_model: str = "gemini-3.5-flash-lite",
         client_factory: Callable[[str, float], Any] | None = None,
     ) -> None:
         self._api_key = (api_key or "").strip() or None

@@ -138,7 +138,7 @@ class _ScriptedGeminiAdapter(BaseLLMAdapter):
         return True
 
     def get_model_info(self, model: str | None = None) -> LLMModelInfo:
-        return LLMModelInfo(provider="gemini", model=model or "gemini-2.5-flash")
+        return LLMModelInfo(provider="gemini", model=model or "gemini-3.5-flash-lite")
 
     def generate_text(self, messages, **kwargs):  # type: ignore[no-untyped-def]
         raise NotImplementedError
@@ -151,11 +151,11 @@ class _ScriptedGeminiAdapter(BaseLLMAdapter):
             text = "Gateway handler [E1] delegates HMAC verification to helper [E2]."
         else:
             text = "Gateway handler [E1] processes incoming authentication headers."
-        yield LLMStreamChunk(delta=text, provider="gemini", model="gemini-2.5-flash")
+        yield LLMStreamChunk(delta=text, provider="gemini", model="gemini-3.5-flash-lite")
         yield LLMStreamChunk(
             is_final=True,
             provider="gemini",
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             usage=LLMUsage(
                 input_tokens=380,
                 output_tokens=24,
@@ -220,7 +220,7 @@ def test_stage65_complete_cross_stage_user_journey_and_timings(tmp_path: Path) -
         repo_workspace_dir=str(tmp_path / "repos"),
         jwt_secret_key=SecretStr("stage65-e2e-jwt-secret-key-min-32-chars!!"),
         gemini_api_key=SecretStr("stage65-fake-gemini-key"),
-        gemini_model="gemini-2.5-flash",
+        gemini_model="gemini-3.5-flash-lite",
         llm_provider="gemini",
         llm_fallback_provider="none",
         cookie_secure=False,
