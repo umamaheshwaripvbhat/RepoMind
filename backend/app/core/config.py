@@ -6,9 +6,28 @@ in environment variables and are never exposed by public API endpoints.
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
-from pydantic import Field, SecretStr
+from cryptography.fernet import Fernet
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_JWT_DEFAULT = "dev-only-replace-with-32-plus-char-random-secret"
+_PLACEHOLDER_MARKERS = (
+    "replace_with",
+    "dev-only",
+    "changeme",
+    "your_",
+    "example",
+    "placeholder",
+)
+
+
+def _is_placeholder_secret(value: str) -> bool:
+    lowered = value.strip().lower()
+    if not lowered:
+        return True
+    return any(marker in lowered for marker in _PLACEHOLDER_MARKERS)
 
 
 class Settings(BaseSettings):
@@ -100,7 +119,7 @@ class Settings(BaseSettings):
     rate_limit_graph_expand_per_minute: int = Field(default=60, ge=5, le=600)
 
     # --- Security Config (Stage 1+) ---
-    jwt_secret_key: SecretStr = SecretStr("dev-only-replace-with-32-plus-char-random-secret")
+    jwt_secret_key: SecretStr = SecretStr(_DEV_JWT_DEFAULT)
     encryption_key: SecretStr | None = None
     access_token_expire_minutes: int = Field(default=15, ge=5, le=60)
     refresh_token_expire_hours: int = Field(default=24, ge=1, le=168)
@@ -110,6 +129,82 @@ class Settings(BaseSettings):
     cookie_domain: str | None = None
     rate_limit_login_per_minute: int = Field(default=10, ge=1, le=100)
     rate_limit_register_per_minute: int = Field(default=5, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        """Fail fast on unsafe/missing secrets when APP_ENV=production.
+
+        Never includes raw secret values in error messages.
+        """
+        if self.app_env != "production":
+            return self
+
+        errors: list[str] = []
+
+        jwt_val = self.jwt_secret_key.get_secret_value().strip()
+        if jwt_val == _DEV_JWT_DEFAULT or _is_placeholder_secret(jwt_val) or len(jwt_val) < 32:
+            errors.append(
+                "JWT_SECRET_KEY must be a non-placeholder random secret of at least 32 characters."
+            )
+
+        enc_val = (
+            self.encryption_key.get_secret_value().strip()
+            if self.encryption_key is not None
+            else ""
+        )
+        if not enc_val or _is_placeholder_secret(enc_val):
+            errors.append("ENCRYPTION_KEY must be set to a valid Fernet key in production.")
+        else:
+            try:
+                Fernet(enc_val.encode("utf-8"))
+            except Exception:
+                errors.append("ENCRYPTION_KEY is not a valid Fernet key.")
+
+        if self.llm_provider == "gemini":
+            gem_val = (
+                self.gemini_api_key.get_secret_value().strip()
+                if self.gemini_api_key is not None
+                else ""
+            )
+            if not gem_val or _is_placeholder_secret(gem_val):
+                errors.append("GEMINI_API_KEY must be configured when LLM_PROVIDER=gemini.")
+        elif self.llm_provider == "openai":
+            oai_val = (
+                self.openai_api_key.get_secret_value().strip()
+                if self.openai_api_key is not None
+                else ""
+            )
+            if not oai_val or _is_placeholder_secret(oai_val):
+                errors.append("OPENAI_API_KEY must be configured when LLM_PROVIDER=openai.")
+        elif self.llm_provider == "ollama":
+            if not self.ollama_base_url.strip() or not self.ollama_model.strip():
+                errors.append(
+                    "OLLAMA_BASE_URL and OLLAMA_MODEL must be set when LLM_PROVIDER=ollama."
+                )
+
+        # Verify PostgreSQL and Redis URLs parse cleanly (catches unencoded special characters)
+        for label, url_val in (
+            ("DATABASE_URL", self.database_url),
+            ("REDIS_URL", self.redis_url),
+            ("CELERY_BROKER_URL", self.celery_broker_url),
+            ("CELERY_RESULT_BACKEND", self.celery_result_backend),
+        ):
+            try:
+                parsed = urlparse(url_val)
+                _ = parsed.port
+                if not parsed.hostname:
+                    errors.append(f"{label} must include a valid hostname.")
+            except ValueError:
+                errors.append(
+                    f"{label} could not be parsed (use URL-safe hex passwords via "
+                    "`openssl rand -hex 32`)."
+                )
+
+        if errors:
+            raise ValueError(
+                "Invalid production configuration: " + " | ".join(errors)
+            )
+        return self
 
     @property
     def effective_cookie_secure(self) -> bool:

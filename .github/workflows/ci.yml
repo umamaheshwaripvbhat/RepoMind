@@ -2,7 +2,7 @@ name: RepoMind CI — Integration & Verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, phase4-production-prep]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -49,11 +49,12 @@ jobs:
       BM25_INDEX_DIR: /tmp/repomind-ci-bm25
       REPOMIND_EMBEDDER_BACKEND: deterministic_test
       REQUIRE_LIVE_INFRA: "1"
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (Node 24)
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0 (Node 24)
         with:
           python-version: "3.12"
           cache: pip
@@ -88,9 +89,9 @@ jobs:
     name: Frontend Typecheck, Lint, Tests & Production Build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (Node 24)
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0 (Node 24)
         with:
           node-version: "22"
           cache: npm
@@ -117,3 +118,47 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8000
         run: npm run build
+
+  production-docker-validation:
+    name: Production Dockerfiles, Compose & Caddy Validation (No Publish)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (Node 24)
+
+      - name: Validate docker-compose.prod.yml interpolation with .env.production.example
+        run: |
+          cp .env.production.example .env.production
+          ./deploy/compose-prod.sh config
+          rm -f .env.production
+
+      - name: Validate deploy/Caddyfile syntax
+        run: |
+          docker run --rm \
+            -e REPOMIND_DOMAIN=repomind.example.com \
+            -e CADDY_ACME_EMAIL=ops@example.com \
+            -v "${PWD}/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2.9-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Build production frontend image (Next.js standalone) and verify non-root runtime
+        run: |
+          docker build -f frontend/Dockerfile.prod -t repomind-frontend:ci-check ./frontend
+          docker run --rm --entrypoint sh repomind-frontend:ci-check -c '
+            test "$(id -u)" = "10001" &&
+            test -f /app/server.js &&
+            test -d /app/.next/static &&
+            test ! -d /app/node_modules/@playwright &&
+            test ! -d /app/node_modules/eslint &&
+            echo "Frontend prod image verified (non-root uid 10001, standalone server.js, no devDeps)"
+          '
+
+      - name: Build production backend image and verify non-root runtime, app import & Gitleaks v8.30.1
+        run: |
+          docker build -f backend/Dockerfile.prod -t repomind-backend:ci-check ./backend
+          docker run --rm --entrypoint sh repomind-backend:ci-check -c '
+            test "$(id -u)" = "10001" &&
+            python -c "import app.main" &&
+            gitleaks version | grep -q "8.30.1" &&
+            ! python -c "import pytest" 2>/dev/null &&
+            echo "Backend prod image verified (non-root uid 10001, app.main importable, Gitleaks 8.30.1, no devDeps)"
+          '

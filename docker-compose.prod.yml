@@ -1,0 +1,254 @@
+name: repomind-prod
+
+# RepoMind Production Docker Compose (Preparation Only — Do Not Deploy Without Approval)
+# Always invoke via `./deploy/compose-prod.sh <command>` so `--env-file .env.production`
+# is supplied consistently for Compose variable interpolation.
+#
+# Network isolation:
+# - `public`: outbound egress (backend/worker -> GitHub/Gemini) and Caddy inbound 80/443 ONLY.
+# - `proxy` (172.28.0.0/24, internal): Caddy (static 172.28.0.10) <-> frontend & backend ONLY.
+#   Uvicorn trusts ONLY `--forwarded-allow-ips 172.28.0.10`.
+# - `internal` (internal: true): private data plane for PostgreSQL 16 + pgvector & Redis 7.
+
+networks:
+  public:
+    driver: bridge
+  proxy:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+  internal:
+    driver: bridge
+    internal: true
+
+volumes:
+  postgres_data:
+  redis_data:
+  repo_workspaces:
+  bm25_indexes:
+  hf_cache:
+  caddy_data:
+  caddy_config:
+
+services:
+  caddy:
+    image: caddy:2.9-alpine
+    container_name: repomind-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      REPOMIND_DOMAIN: ${REPOMIND_DOMAIN:?REPOMIND_DOMAIN is required}
+      CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL:?CADDY_ACME_EMAIL is required}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      public:
+      proxy:
+        ipv4_address: 172.28.0.10
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: 0.5
+
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: repomind-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    mem_limit: 2g
+    cpus: 2.0
+
+  redis:
+    image: redis:7-alpine
+    container_name: repomind-redis
+    restart: unless-stopped
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--maxmemory"
+      - "256mb"
+      - "--maxmemory-policy"
+      - "noeviction"
+      - "--requirepass"
+      - "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 384m
+    cpus: 0.5
+
+  migrate:
+    image: ${REPOMIND_BACKEND_IMAGE:-repomind-backend:prod}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    container_name: repomind-migrate
+    restart: "no"
+    env_file:
+      - .env.production
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    networks:
+      - internal
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["alembic", "upgrade", "head"]
+
+  backend:
+    image: ${REPOMIND_BACKEND_IMAGE:-repomind-backend:prod}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    container_name: repomind-backend
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD}@redis:6379/1
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD}@redis:6379/2
+      REPO_WORKSPACE_DIR: /data/repos
+      BM25_INDEX_DIR: /data/bm25
+      HF_HOME: /data/hf-cache
+      FORWARDED_ALLOW_IPS: "172.28.0.10"
+      COOKIE_SECURE: "true"
+      COOKIE_SAMESITE: lax
+      OMP_NUM_THREADS: "2"
+      TOKENIZERS_PARALLELISM: "false"
+    volumes:
+      - repo_workspaces:/data/repos
+      - bm25_indexes:/data/bm25
+      - hf_cache:/data/hf-cache
+    networks:
+      - proxy
+      - internal
+      - public
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    mem_limit: 2g
+    cpus: 2.0
+
+  worker:
+    image: ${REPOMIND_BACKEND_IMAGE:-repomind-backend:prod}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    container_name: repomind-worker
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD}@redis:6379/1
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD}@redis:6379/2
+      REPO_WORKSPACE_DIR: /data/repos
+      BM25_INDEX_DIR: /data/bm25
+      HF_HOME: /data/hf-cache
+      OMP_NUM_THREADS: "2"
+      TOKENIZERS_PARALLELISM: "false"
+    volumes:
+      - repo_workspaces:/data/repos
+      - bm25_indexes:/data/bm25
+      - hf_cache:/data/hf-cache
+    networks:
+      - internal
+      - public
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command:
+      - "celery"
+      - "-A"
+      - "app.workers.celery_app:celery_app"
+      - "worker"
+      - "--loglevel=info"
+      - "--concurrency=1"
+      - "--max-tasks-per-child=50"
+      - "-Q"
+      - "default,indexing,chat,evals"
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app:celery_app inspect ping -d celery@$$HOSTNAME"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    mem_limit: 3g
+    cpus: 2.0
+
+  frontend:
+    image: ${REPOMIND_FRONTEND_IMAGE:-repomind-frontend:prod}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+      args:
+        NEXT_PUBLIC_API_URL: ""
+    container_name: repomind-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ""
+    networks:
+      - proxy
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 512m
+    cpus: 1.0

@@ -1,0 +1,65 @@
+# RepoMind Backend & Celery Worker — Production Dockerfile
+# - Production dependencies only (no dev extras)
+# - Copies app source before `pip install .` so setuptools packages `app*` completely
+# - Verifies official Gitleaks v8.30.1 SHA-256 checksum before extraction
+# - Runs as non-root `appuser` (uid 10001)
+# - Scopes Uvicorn `--forwarded-allow-ips` via env (defaults to 127.0.0.1, never "*")
+
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    REPO_WORKSPACE_DIR=/data/repos \
+    BM25_INDEX_DIR=/data/bm25 \
+    HF_HOME=/data/hf-cache \
+    FORWARDED_ALLOW_IPS=127.0.0.1
+
+WORKDIR /app
+
+# Official Gitleaks v8.30.1 release SHA-256 checksums (from gitleaks_8.30.1_checksums.txt)
+ARG GITLEAKS_VERSION=8.30.1
+ARG GITLEAKS_SHA256_X64=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+ARG GITLEAKS_SHA256_ARM64=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    git \
+    && ARCH="$(dpkg --print-architecture)" \
+    && case "$ARCH" in \
+        amd64) GL_ARCH="x64"; GL_SHA256="${GITLEAKS_SHA256_X64}" ;; \
+        arm64) GL_ARCH="arm64"; GL_SHA256="${GITLEAKS_SHA256_ARM64}" ;; \
+        *) echo "Unsupported arch: $ARCH" && exit 1 ;; \
+       esac \
+    && TARBALL="/tmp/gitleaks_${GITLEAKS_VERSION}_linux_${GL_ARCH}.tar.gz" \
+    && curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${GL_ARCH}.tar.gz" -o "${TARBALL}" \
+    && echo "${GL_SHA256}  ${TARBALL}" | sha256sum -c - \
+    && tar -xzf "${TARBALL}" -C /usr/local/bin gitleaks \
+    && chmod +x /usr/local/bin/gitleaks \
+    && rm -f "${TARBALL}" \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create dedicated non-root user and persistent data directories
+RUN groupadd --system --gid 10001 appgroup \
+    && useradd --system --uid 10001 --gid appgroup --create-home appuser \
+    && mkdir -p /data/repos /data/bm25 /data/hf-cache \
+    && chown -R 10001:10001 /app /data
+
+# Copy package metadata AND application source before installing so setuptools packages `app*`
+COPY --chown=10001:10001 pyproject.toml alembic.ini ./
+COPY --chown=10001:10001 alembic ./alembic
+COPY --chown=10001:10001 app ./app
+
+RUN pip install --upgrade pip \
+    && pip install --no-cache-dir . \
+    && python -c "import app.main"
+
+USER appuser
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+    CMD curl -fsS http://127.0.0.1:8000/api/v1/health || exit 1
+
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS}\""]

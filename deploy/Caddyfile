@@ -1,0 +1,38 @@
+# RepoMind Production Reverse Proxy (Caddy)
+# - Automatic HTTPS via Let's Encrypt for {$REPOMIND_DOMAIN}
+# - Single-origin routing: /api/* -> FastAPI, all other paths -> Next.js
+#   (enables strict host-only HttpOnly SameSite=Lax cookies with zero cross-origin friction)
+# - flush_interval -1 disables reverse-proxy buffering for SSE endpoints
+
+{
+	email {$CADDY_ACME_EMAIL}
+}
+
+{$REPOMIND_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Backend API & SSE streams (chat runs, ingestion jobs, impact events)
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			flush_interval -1
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# Next.js production frontend
+	handle {
+		reverse_proxy frontend:3000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}
