@@ -141,9 +141,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# 0. Require root execution and restrictive file-creation mask before touching disk
+if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
+  echo "ERROR: This backup script must be run as root (EUID=0)." >&2
+  exit 1
+fi
+umask 077
+
 ENV_FILE="/opt/repomind/.env.production"
-R2_ENV_FILE="/root/.r2-backup.env"   # chmod 600; holds AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, R2_ENDPOINT, R2_BUCKET, BACKUP_AGE_PUBLIC_KEY
+R2_ENV_FILE="/root/.r2-backup.env"   # root-only 0600; holds AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, R2_ENDPOINT, R2_BUCKET, BACKUP_AGE_PUBLIC_KEY
 OUT_DIR="/var/backups/repomind/postgres"
+
+# Verify /root/.r2-backup.env is a regular file owned by root with mode 0600
+if [[ -L "$R2_ENV_FILE" || ! -f "$R2_ENV_FILE" ]]; then
+  echo "ERROR: R2 env file missing or not a regular file: ${R2_ENV_FILE}" >&2
+  exit 1
+fi
+r2_meta="$(stat -c '%u:%a' "$R2_ENV_FILE")"
+if [[ "$r2_meta" != "0:600" ]]; then
+  echo "ERROR: Unsafe ownership/permissions on ${R2_ENV_FILE} (expected 0:600, got ${r2_meta})." >&2
+  exit 1
+fi
 
 read_env_key() {
   local file="$1"
@@ -199,26 +217,59 @@ R2_BUCKET="$(read_env_key "$R2_ENV_FILE" R2_BUCKET)"
 BACKUP_AGE_PUBLIC_KEY="$(read_env_key "$R2_ENV_FILE" BACKUP_AGE_PUBLIC_KEY)"
 export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 
+# Create backup directory if missing (root:root, 0700) and verify existing ownership/mode
+if [[ ! -e "$OUT_DIR" ]]; then
+  install -d -m 0700 -o 0 -g 0 "$OUT_DIR"
+fi
+if [[ -L "$OUT_DIR" || ! -d "$OUT_DIR" ]]; then
+  echo "ERROR: Backup directory is a symlink or not a directory: ${OUT_DIR}" >&2
+  exit 1
+fi
+dir_meta="$(stat -c '%u:%g:%a' "$OUT_DIR")"
+if [[ "$dir_meta" != "0:0:700" ]]; then
+  echo "ERROR: Unsafe ownership/permissions on ${OUT_DIR} (expected 0:0:700, got ${dir_meta})." >&2
+  exit 1
+fi
+
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-mkdir -p "$OUT_DIR"
 RAW_DUMP="${OUT_DIR}/repomind_${STAMP}.dump"
 ENC_DUMP="${OUT_DIR}/repomind_${STAMP}.dump.age"
-trap 'rm -f "$RAW_DUMP"' EXIT
+BACKUP_SUCCEEDED=0
 
-# 1. Dump PostgreSQL in custom compressed format
+cleanup() {
+  local exit_code=$?
+  trap - EXIT INT TERM HUP
+  rm -f "${RAW_DUMP:-}"
+  if [[ "$BACKUP_SUCCEEDED" -ne 1 ]]; then
+    rm -f "${ENC_DUMP:-}"
+  fi
+  exit "$exit_code"
+}
+trap 'cleanup' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+# 1. Dump PostgreSQL in custom compressed format into a 0600 file
+install -m 0600 /dev/null "$RAW_DUMP"
 docker compose --env-file "$ENV_FILE" -f /opt/repomind/docker-compose.prod.yml \
   exec -T db pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -Fc --no-owner \
   > "$RAW_DUMP"
 
-# 2. Encrypt at rest with age public key and immediately delete plaintext dump
+# 2. Encrypt at rest with age public key (0600) and immediately delete plaintext dump
+install -m 0600 /dev/null "$ENC_DUMP"
 age -r "${BACKUP_AGE_PUBLIC_KEY}" -o "$ENC_DUMP" "$RAW_DUMP"
+chmod 0600 "$ENC_DUMP"
 rm -f "$RAW_DUMP"
 
-# 3. Upload encrypted archive to Cloudflare R2
+# 3. Upload ONLY the encrypted .dump.age archive to Cloudflare R2
 AWS_DEFAULT_REGION=auto aws s3 cp \
   "$ENC_DUMP" \
   "s3://${R2_BUCKET}/postgres/repomind_${STAMP}.dump.age" \
   --endpoint-url "${R2_ENDPOINT}"
+
+# Mark backup complete so EXIT cleanup preserves the locally retained encrypted archive
+BACKUP_SUCCEEDED=1
 
 # 4. Retain local encrypted archives for 14 days (R2 lifecycle retains 30 days)
 find "$OUT_DIR" -name "repomind_*.dump.age" -mtime +14 -delete

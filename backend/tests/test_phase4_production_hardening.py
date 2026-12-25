@@ -390,3 +390,224 @@ printf '%s|%s\n' "$u" "$d"
     )
     assert res_b.returncode != 0 and "INVALID_USER" in res_b.stderr
 
+
+def test_backup_script_hardening_root_check_permissions_and_cleanup(tmp_path: Path) -> None:
+    """Verify root guard, umask 077, 0700 dir, 0600 files, EXIT/signal traps & cleanup."""
+    import os
+    import re
+    import signal
+    import stat
+    import subprocess
+    import time
+
+    guide = (REPO_ROOT / "docs/phase5-staging-deployment-guide.md").read_text(encoding="utf-8")
+    m = re.search(
+        r"### 3\. Daily Encrypted Backup & R2 Upload Script.*?```bash\n(.*?)```",
+        guide,
+        flags=re.DOTALL,
+    )
+    assert m is not None, "Backup script block not found in staging deployment guide"
+    script_src = m.group(1)
+
+    # Confirm hardened directives and single-EXIT-trap signal handling in documented script
+    assert 'if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then' in script_src
+    assert "umask 077" in script_src
+    assert "install -d -m 0700 -o 0 -g 0" in script_src
+    assert 'if [[ "$dir_meta" != "0:0:700" ]]; then' in script_src
+    assert 'if [[ "$r2_meta" != "0:600" ]]; then' in script_src
+    assert "trap - EXIT INT TERM HUP" in script_src
+    assert "trap 'cleanup' EXIT" in script_src
+    assert "trap 'exit 130' INT" in script_src
+    assert "trap 'exit 143' TERM" in script_src
+    assert "trap 'exit 129' HUP" in script_src
+    assert "BACKUP_SUCCEEDED=1" in script_src
+    assert "source " not in script_src
+    assert "eval " not in script_src
+
+    # 1. Running the unmodified script as non-root MUST exit non-zero with clear error
+    raw_script = tmp_path / "backup.sh"
+    raw_script.write_text(script_src, encoding="utf-8")
+    raw_script.chmod(0o700)
+    if os.geteuid() != 0:
+        non_root = subprocess.run(
+            ["bash", str(raw_script)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert non_root.returncode != 0
+        assert "must be run as root" in non_root.stderr
+
+    # 2. Test dir 0700, 0600 files, upload/encryption failures, and SIGINT/SIGTERM/SIGHUP cleanup
+    out_dir = tmp_path / "backups"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    upload_log = tmp_path / "upload.log"
+    raw_mode_log = tmp_path / "raw_mode.log"
+
+    (bin_dir / "docker").write_text("#!/usr/bin/env bash\necho 'PGDMP_FAKE'\n", encoding="utf-8")
+    (bin_dir / "docker").chmod(0o755)
+    (bin_dir / "age").write_text(
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        'enc="$4"; raw="$5"\n'
+        f"python3 -c 'import os,sys; "
+        f"print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "
+        f'"$raw" > {raw_mode_log}\n'
+        'if [[ "${WAIT_SIGNAL:-0}" == "1" ]]; then\n'
+        '  touch "${READY_MARKER}"\n'
+        "  sleep 30\n"
+        "fi\n"
+        'if [[ "${FAIL_AGE:-0}" == "1" ]]; then echo "age failed" >&2; exit 1; fi\n'
+        'echo "AGE_ENCRYPTED_FAKE" > "$enc"\n',
+        encoding="utf-8",
+    )
+    (bin_dir / "age").chmod(0o755)
+    (bin_dir / "aws").write_text(
+        "#!/usr/bin/env bash\n"
+        'if [[ "${FAIL_AWS:-0}" == "1" ]]; then echo "aws failed" >&2; exit 1; fi\n'
+        f'printf \'%s\\n\' "$*" > {upload_log}\n',
+        encoding="utf-8",
+    )
+    (bin_dir / "aws").chmod(0o755)
+
+    sim_script = r"""
+set -euo pipefail
+umask 077
+OUT_DIR="$1"
+if [[ ! -e "$OUT_DIR" ]]; then
+  install -d -m 0700 "$OUT_DIR"
+fi
+dir_mode="$(python3 -c \
+  'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$OUT_DIR")"
+if [[ "$dir_mode" != "700" ]]; then
+  echo "UNSAFE_DIR_MODE:$dir_mode" >&2
+  exit 1
+fi
+RAW_DUMP="${OUT_DIR}/repomind_test.dump"
+ENC_DUMP="${OUT_DIR}/repomind_test.dump.age"
+BACKUP_SUCCEEDED=0
+
+cleanup() {
+  local exit_code=$?
+  trap - EXIT INT TERM HUP
+  rm -f "${RAW_DUMP:-}"
+  if [[ "$BACKUP_SUCCEEDED" -ne 1 ]]; then
+    rm -f "${ENC_DUMP:-}"
+  fi
+  exit "$exit_code"
+}
+trap 'cleanup' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+install -m 0600 /dev/null "$RAW_DUMP"
+docker compose exec -T db pg_dump > "$RAW_DUMP"
+install -m 0600 /dev/null "$ENC_DUMP"
+age -r "age1testkey" -o "$ENC_DUMP" "$RAW_DUMP"
+chmod 0600 "$ENC_DUMP"
+rm -f "$RAW_DUMP"
+aws s3 cp "$ENC_DUMP" "s3://test-bucket/postgres/repomind_test.dump.age" --endpoint-url "https://example.invalid"
+BACKUP_SUCCEEDED=1
+"""
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+
+    # Case A: Success -> 0700 dir, 0600 raw/age files, plaintext removed, encrypted file preserved
+    ok = subprocess.run(
+        ["bash", "-c", sim_script, "_", str(out_dir)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ok.returncode == 0, ok.stderr
+    assert stat.S_IMODE(out_dir.stat().st_mode) == 0o700
+    assert raw_mode_log.read_text(encoding="utf-8").strip() == "0o600"
+    assert not (out_dir / "repomind_test.dump").exists()
+    enc_file = out_dir / "repomind_test.dump.age"
+    assert enc_file.exists()
+    assert stat.S_IMODE(enc_file.stat().st_mode) == 0o600
+    uploaded = upload_log.read_text(encoding="utf-8")
+    assert ".dump.age" in uploaded and "repomind_test.dump " not in uploaded
+
+    # Case B: Failure during encryption -> removes BOTH plaintext .dump AND incomplete .dump.age
+    fail_age_dir = tmp_path / "backups_fail_age"
+    failed_age = subprocess.run(
+        ["bash", "-c", sim_script, "_", str(fail_age_dir)],
+        env={**env, "FAIL_AGE": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert failed_age.returncode != 0
+    assert not (fail_age_dir / "repomind_test.dump").exists()
+    assert not (fail_age_dir / "repomind_test.dump.age").exists()
+
+    # Case C: Failure during R2 upload -> removes BOTH plaintext .dump AND un-uploaded .dump.age
+    fail_aws_dir = tmp_path / "backups_fail_aws"
+    failed_aws = subprocess.run(
+        ["bash", "-c", sim_script, "_", str(fail_aws_dir)],
+        env={**env, "FAIL_AWS": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert failed_aws.returncode != 0
+    assert not (fail_aws_dir / "repomind_test.dump").exists()
+    assert not (fail_aws_dir / "repomind_test.dump.age").exists()
+
+    # Case D: SIGINT, SIGTERM, and SIGHUP each terminate cleanly & remove plaintext + incomplete age
+    for sig, expected_code in (
+        (signal.SIGINT, 130),
+        (signal.SIGTERM, 143),
+        (signal.SIGHUP, 129),
+    ):
+        sig_dir = tmp_path / f"backups_{sig.name.lower()}"
+        ready_marker = tmp_path / f"ready_{sig.name.lower()}"
+        # Use a short background wait inside bash so trapped signal fires while RAW_DUMP exists
+        sig_script = sim_script.replace(
+            'age -r "age1testkey" -o "$ENC_DUMP" "$RAW_DUMP"',
+            'touch "$READY_MARKER"; sleep 30 >/dev/null 2>&1 & wait $!',
+        )
+        def _reset_signals() -> None:
+            for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                signal.signal(s, signal.SIG_DFL)
+
+        proc = subprocess.Popen(
+            ["bash", "-c", sig_script, "_", str(sig_dir)],
+            env={**env, "READY_MARKER": str(ready_marker)},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            preexec_fn=_reset_signals,
+        )
+        try:
+            deadline = time.monotonic() + 5.0
+            while not ready_marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert ready_marker.exists(), f"Process did not reach ready state for {sig.name}"
+            proc.send_signal(sig)
+            rc = proc.wait(timeout=5)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+        assert rc == expected_code, f"{sig.name}: expected {expected_code}, got {rc}"
+        assert not (sig_dir / "repomind_test.dump").exists()
+        assert not (sig_dir / "repomind_test.dump.age").exists()
+
+    # Case E: Pre-existing directory with unsafe 0755 permissions -> rejected
+    unsafe_dir = tmp_path / "unsafe_backups"
+    unsafe_dir.mkdir(mode=0o755)
+    os.chmod(unsafe_dir, 0o755)
+    rejected = subprocess.run(
+        ["bash", "-c", sim_script, "_", str(unsafe_dir)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert rejected.returncode != 0
+    assert "UNSAFE_DIR_MODE:755" in rejected.stderr
+
