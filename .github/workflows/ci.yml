@@ -2,7 +2,7 @@ name: RepoMind CI — Integration & Verification
 
 on:
   push:
-    branches: [main, phase4-production-prep]
+    branches: [main, phase4-production-prep, phase5-staging-prep]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -119,6 +119,12 @@ jobs:
           NEXT_PUBLIC_API_URL: http://localhost:8000
         run: npm run build
 
+      - name: Playwright E2E tests (standalone server)
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
+
   production-docker-validation:
     name: Production Dockerfiles, Compose & Caddy Validation (No Publish)
     runs-on: ubuntu-latest
@@ -131,12 +137,20 @@ jobs:
           ./deploy/compose-prod.sh config
           rm -f .env.production
 
-      - name: Validate deploy/Caddyfile syntax
+      - name: Validate deploy/Caddyfile and deploy/Caddyfile.staging.example syntax
         run: |
           docker run --rm \
             -e REPOMIND_DOMAIN=repomind.example.com \
             -e CADDY_ACME_EMAIL=ops@example.com \
             -v "${PWD}/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2.9-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker run --rm \
+            -e REPOMIND_DOMAIN=staging.example.com \
+            -e CADDY_ACME_EMAIL=ops@example.com \
+            -e STAGING_BASIC_AUTH_USER=staging \
+            -e 'STAGING_BASIC_AUTH_HASH=$2a$14$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ01234' \
+            -v "${PWD}/deploy/Caddyfile.staging.example:/etc/caddy/Caddyfile:ro" \
             caddy:2.9-alpine \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
