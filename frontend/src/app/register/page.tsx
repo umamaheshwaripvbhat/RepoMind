@@ -116,11 +116,11 @@ export default function RegisterPage() {
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-cyan-400 text-slate-950 shadow-lg shadow-violet-500/20">
               <BrainCircuit className="h-5 w-5" aria-hidden="true" />
             </span>
-            <span className="font-heading text-xl font-bold tracking-tight">
+            <span className="font-heading text-lg font-semibold tracking-[-0.02em]">
               RepoMind
             </span>
           </Link>
-          <h1 className="mt-5 font-heading text-3xl font-bold text-white">
+          <h1 className="mt-5 font-heading text-2xl font-semibold tracking-[-0.02em] text-white sm:text-[28px]">
             Create your account
           </h1>
           <p className="mt-2 text-sm text-slate-400">

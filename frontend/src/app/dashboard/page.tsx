@@ -7,19 +7,16 @@ import {
   FileArchive,
   FolderGit2,
   Github,
-  RefreshCw,
   Search,
-  ShieldAlert,
-  ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
   GitHubConnectDialog,
   ZipUploadDialog,
 } from "@/components/dashboard/add-repo-dialogs";
+import { DashboardVideoHero } from "@/components/dashboard/dashboard-video-hero";
 import { RepositoryCard } from "@/components/dashboard/repository-card";
 import { AppShell } from "@/components/layout/app-shell";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -164,6 +161,16 @@ export default function DashboardPage() {
     () => repos.reduce((sum, repo) => sum + repo.secrets_findings_count, 0),
     [repos]
   );
+  const readyRepos = useMemo(
+    () =>
+      repos.filter(
+        (repo) =>
+          repo.status === "ready" ||
+          repo.status === "ready_for_parsing" ||
+          repo.status === "ready_for_embedding"
+      ).length,
+    [repos]
+  );
 
   const canAddRepo = activeWorkspace && activeWorkspace.role !== "viewer";
 
@@ -232,99 +239,20 @@ export default function DashboardPage() {
   return (
     <AppShell>
       <div className="space-y-6">
-        {/* Header & Add Repository Actions */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <Badge tone="violet">
-              {activeWorkspace?.name ?? "Workspace"} ·{" "}
-              {activeWorkspace?.role.toUpperCase() ?? "MEMBER"}
-            </Badge>
-            <h1 className="mt-3 font-heading text-3xl font-bold text-white">
-              Repository Dashboard
-            </h1>
-            <p className="mt-1 text-sm text-slate-400">
-              Connect GitHub repositories or upload ZIP archives for secret
-              scanning, inventory, and background ingestion.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="md"
-              onClick={() => void loadRepos()}
-              disabled={loading}
-              aria-label="Refresh repositories"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
-                aria-hidden="true"
-              />
-              Refresh
-            </Button>
-            {canAddRepo ? (
-              <>
-                <Button
-                  type="button"
-                  variant="glass"
-                  size="md"
-                  onClick={() => setShowZipDialog(true)}
-                >
-                  <FileArchive className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-                  Upload ZIP
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="md"
-                  onClick={() => setShowGitHubDialog(true)}
-                >
-                  <Github className="h-4 w-4" aria-hidden="true" />
-                  Add GitHub Repo
-                </Button>
-              </>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Workspace Summary Stats */}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <GlassCard className="p-4">
-            <p className="text-xs uppercase tracking-wider text-slate-400">
-              Connected Repositories
-            </p>
-            <p className="mt-1 font-heading text-2xl font-bold text-white">
-              {repos.length}
-            </p>
-          </GlassCard>
-          <GlassCard className="p-4">
-            <p className="text-xs uppercase tracking-wider text-slate-400">
-              Inventoried Files
-            </p>
-            <p className="mt-1 font-heading text-2xl font-bold text-cyan-200">
-              {totalFiles.toLocaleString()}
-            </p>
-          </GlassCard>
-          <GlassCard className="p-4">
-            <p className="text-xs uppercase tracking-wider text-slate-400">
-              Secret Scan Findings
-            </p>
-            <p className="mt-1 flex items-center gap-2 font-heading text-2xl font-bold">
-              {totalFindings > 0 ? (
-                <>
-                  <ShieldAlert className="h-5 w-5 text-amber-300" aria-hidden="true" />
-                  <span className="text-amber-200">{totalFindings}</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck className="h-5 w-5 text-emerald-300" aria-hidden="true" />
-                  <span className="text-emerald-200">0</span>
-                </>
-              )}
-            </p>
-          </GlassCard>
-        </div>
+        {/* Full-Bleed Video-Background Command Hero & Live Stats */}
+        <DashboardVideoHero
+          workspaceName={activeWorkspace?.name ?? "Workspace"}
+          workspaceRole={activeWorkspace?.role ?? "member"}
+          connectedRepos={repos.length}
+          inventoriedFiles={totalFiles}
+          secretFindings={totalFindings}
+          readyRepos={readyRepos}
+          loading={loading}
+          canAddRepo={Boolean(canAddRepo)}
+          onRefresh={() => void loadRepos()}
+          onOpenZip={() => setShowZipDialog(true)}
+          onOpenGitHub={() => setShowGitHubDialog(true)}
+        />
 
         {/* Feedback Banners */}
         {errorMessage ? (
@@ -404,7 +332,7 @@ export default function DashboardPage() {
             <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-400/30 bg-violet-500/15 text-violet-200">
               <FolderGit2 className="h-7 w-7" aria-hidden="true" />
             </span>
-            <h2 className="mt-4 font-heading text-xl font-semibold text-white">
+            <h2 className="mt-4 font-heading text-lg font-semibold text-white">
               {repos.length === 0
                 ? "No repositories in this workspace yet"
                 : "No repositories match your current filter"}

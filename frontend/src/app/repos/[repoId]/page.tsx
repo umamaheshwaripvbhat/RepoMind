@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AppShell } from "@/components/layout/app-shell";
+import { RepoLumenHero } from "@/components/repository/repo-lumen-hero";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/card";
@@ -247,7 +248,24 @@ function RepositoryDetailContent() {
           </GlassCard>
         ) : (
           <>
-            {/* Header Card */}
+            {/* Precision Architectural Grid & Node Video Hero */}
+            <RepoLumenHero
+              repoId={detail.id}
+              repoName={detail.name}
+              branch={detail.branch}
+              commitSha={detail.commit_sha}
+              statusLabel={(
+                liveEvent?.state ??
+                detail.latest_job?.state ??
+                detail.status
+              ).replaceAll("_", " ")}
+              sourceType={detail.source_type}
+              fileCount={detail.file_count}
+              symbolCount={detail.symbol_count}
+              chunkCount={detail.chunk_count}
+            />
+
+            {/* Repository Controls & Quick Actions Card */}
             <GlassCard className="p-6">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="space-y-2">
@@ -279,9 +297,9 @@ function RepositoryDetailContent() {
                       )}
                     </Badge>
                   </div>
-                  <h1 className="font-heading text-3xl font-bold text-white">
-                    {detail.name}
-                  </h1>
+                  <h2 className="font-heading text-lg font-semibold tracking-[-0.015em] text-white">
+                    {detail.name} · Pipeline &amp; Tools
+                  </h2>
                   <div className="flex flex-wrap items-center gap-4 font-mono text-xs text-slate-400">
                     <span className="inline-flex items-center gap-1">
                       <GitBranch className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />

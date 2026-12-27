@@ -371,7 +371,7 @@ export default function ArchitectureGraphExplorerPage() {
                 <span className="text-cyan-200">Architecture Graph</span>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-heading text-2xl font-bold text-white">
+                <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] text-white">
                   {overview?.repository_name ?? "Architecture Graph Explorer"}
                 </h1>
                 <Badge
@@ -533,7 +533,7 @@ export default function ArchitectureGraphExplorerPage() {
                 <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
                   {item.label}
                 </p>
-                <p className="mt-0.5 font-heading text-lg font-semibold text-white">
+                <p className="mt-0.5 font-mono text-lg font-medium tabular-nums text-white">
                   {item.val}
                 </p>
               </GlassCard>

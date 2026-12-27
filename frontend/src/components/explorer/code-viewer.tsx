@@ -314,7 +314,7 @@ export function CodeViewer({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "mr-4 w-10 shrink-0 select-none text-right",
+                  "mr-4 w-10 shrink-0 select-none text-right tabular-nums",
                   isHighlighted ? "text-cyan-300 font-semibold" : "text-slate-600"
                 )}
               >

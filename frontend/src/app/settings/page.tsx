@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AppShell } from "@/components/layout/app-shell";
+import { AccountNeuralHero } from "@/components/settings/account-neural-hero";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/card";
@@ -21,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { ApiClientError, updateProfile } from "@/lib/api";
 
 export default function SettingsPage() {
-  const { user, refreshAuth } = useAuth();
+  const { user, activeSessionsCount, refreshAuth } = useAuth();
 
   const [fullName, setFullName] = useState("");
   const [githubPat, setGithubPat] = useState("");
@@ -86,37 +87,31 @@ export default function SettingsPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-3xl space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <Badge tone="violet">Account Settings</Badge>
-            <h1 className="mt-3 font-heading text-3xl font-bold text-white">
-              Profile &amp; Developer Credentials
-            </h1>
-            <p className="mt-1 text-sm text-slate-400">
-              Manage your RepoMind profile and optional encrypted GitHub PAT for
-              private repositories.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/settings/ai"
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-violet-400/30 bg-violet-500/15 px-4 text-xs font-medium text-violet-100 hover:bg-violet-500/25"
-            >
-              <Cpu className="h-4 w-4 text-violet-300" aria-hidden="true" />
-              LLM Providers
-            </Link>
-            <Link
-              href="/settings/security"
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs font-medium text-slate-200 hover:bg-white/[0.08]"
-            >
-              <Shield className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-              Security &amp; Sessions
-            </Link>
-          </div>
+      <div className="mx-auto max-w-4xl space-y-6">
+        <AccountNeuralHero
+          userName={user?.full_name || "Developer"}
+          userEmail={user?.email || ""}
+          activeSessionsCount={activeSessionsCount}
+        />
+
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Link
+            href="/settings/ai"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-violet-400/30 bg-violet-500/15 px-4 text-xs font-medium text-violet-100 hover:bg-violet-500/25"
+          >
+            <Cpu className="h-4 w-4 text-violet-300" aria-hidden="true" />
+            LLM Providers
+          </Link>
+          <Link
+            href="/settings/security"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs font-medium text-slate-200 hover:bg-white/[0.08]"
+          >
+            <Shield className="h-4 w-4 text-cyan-300" aria-hidden="true" />
+            Security &amp; Sessions
+          </Link>
         </div>
 
-        <GlassCard className="p-6 sm:p-8">
+        <GlassCard id="profile-form" className="scroll-mt-24 p-6 sm:p-8">
           <form onSubmit={handleSave} className="space-y-5">
             {errorMessage ? (
               <div

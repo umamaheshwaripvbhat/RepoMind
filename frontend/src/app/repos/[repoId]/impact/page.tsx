@@ -440,7 +440,7 @@ function ImpactDashboardContent() {
               <span className="text-slate-200">Change-Impact Analysis</span>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-heading text-2xl font-bold text-white sm:text-3xl">
+              <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] text-white sm:text-[28px]">
                 {repo?.name ?? "Change-Impact Analysis"}
               </h1>
               {detail ? (
@@ -1058,7 +1058,7 @@ function ImpactDashboardContent() {
                           {card.label}
                         </p>
                         <p
-                          className={`mt-1 font-heading text-xl font-bold ${card.tone}`}
+                          className={`mt-1 font-mono text-xl font-medium tabular-nums ${card.tone}`}
                         >
                           {card.value}
                         </p>

@@ -170,7 +170,7 @@ function ArchitectureNodeCard({ data }: NodeProps<ArchitectureFlowNode>) {
         ) : null}
       </div>
       <p
-        className="mt-1 truncate font-heading text-xs font-semibold text-white"
+        className="mt-1 truncate font-heading text-xs font-medium text-white"
         title={graphNode.qualified_name}
       >
         {graphNode.name}
@@ -308,7 +308,7 @@ function InnerCanvas({
           labelStyle: {
             fill: isSelected ? "#e2e8f0" : "#94a3b8",
             fontSize: 9,
-            fontFamily: "monospace",
+            fontFamily: "var(--font-mono)",
           },
           labelBgStyle: {
             fill: "#070B14",

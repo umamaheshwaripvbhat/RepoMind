@@ -12,18 +12,20 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^6.0.0",
-    "@fontsource-variable/jetbrains-mono": "^6.0.0",
-    "@fontsource-variable/space-grotesk": "^6.0.0",
+    "@fontsource-variable/newsreader": "^6.0.1",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "@fontsource/ibm-plex-sans": "^6.0.1",
     "@xyflow/react": "^13.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^12.4.7",
+    "hls.js": "^1.7.5",
     "lucide-react": "^0.475.0",
     "next": "^15.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "tailwind-merge": "^3.0.1"
+    "tailwind-merge": "^3.0.1",
+    "three": "^0.169.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
@@ -31,6 +33,7 @@
     "@types/node": "^22.13.4",
     "@types/react": "^19.0.6",
     "@types/react-dom": "^19.0.4",
+    "@types/three": "^0.169.0",
     "eslint": "^9.20.0",
     "eslint-config-next": "^15.2.0",
     "tailwindcss": "^4.0.9",

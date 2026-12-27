@@ -148,7 +148,7 @@ export function PipelineExplorer() {
                   <span className="font-mono text-[11px] text-cyan-300/80">
                     {stage.step}
                   </span>
-                  <span className="truncate font-heading text-sm font-semibold">
+                  <span className="truncate font-heading text-sm font-medium">
                     {stage.title}
                   </span>
                 </div>
@@ -187,26 +187,26 @@ export function PipelineExplorer() {
                 </span>
               </div>
 
-              <h3 className="font-heading text-2xl font-semibold text-white">
+              <h3 className="font-display text-2xl font-normal tracking-[-0.018em] text-white sm:text-[28px]">
                 {activeStage.title}
               </h3>
 
-              <p className="text-sm leading-relaxed text-slate-200 sm:text-base">
+              <p className="max-w-[60ch] text-sm leading-[1.68] text-slate-200 sm:text-[15px]">
                 {activeStage.summary}
               </p>
 
               <div className="rounded-xl border border-cyan-400/20 bg-cyan-500/[0.06] p-4">
-                <p className="mb-1 font-heading text-xs font-semibold uppercase tracking-wider text-cyan-300">
-                  Why This Matters (RAG Concept)
+                <p className="mb-1.5 font-mono text-[11px] font-medium tracking-[0.05em] text-cyan-300">
+                  Why This Matters · RAG Concept
                 </p>
-                <p className="text-sm leading-relaxed text-slate-300">
+                <p className="text-sm leading-[1.65] text-slate-300">
                   {activeStage.beginnerNote}
                 </p>
               </div>
             </div>
 
             <div>
-              <p className="mb-2.5 text-xs font-medium uppercase tracking-wider text-slate-400">
+              <p className="mb-2.5 font-mono text-[11px] font-medium tracking-[0.05em] text-slate-400">
                 Key Outputs
               </p>
               <div className="flex flex-wrap gap-2">

@@ -124,9 +124,9 @@ function ImpactNodeCard({ data }: NodeProps<ImpactFlowNode>) {
         {impactNode.name}
       </p>
       <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
-        <span className="truncate">{impactNode.file_path ?? "—"}</span>
+        <span className="truncate font-mono">{impactNode.file_path ?? "—"}</span>
         {impactNode.impact_score !== null ? (
-          <span className="shrink-0 font-mono text-cyan-200">
+          <span className="shrink-0 font-mono tabular-nums text-cyan-200">
             {impactNode.impact_score.toFixed(0)}
           </span>
         ) : null}
@@ -222,7 +222,7 @@ function ImpactGraphInner({
         labelStyle: {
           fill: "#cbd5e1",
           fontSize: 10,
-          fontFamily: "monospace",
+          fontFamily: "var(--font-mono)",
         },
         labelBgStyle: {
           fill: "#0A1020",

@@ -26,7 +26,6 @@ import {
   Send,
   Settings2,
   SlidersHorizontal,
-  Sparkles,
   ThumbsDown,
   ThumbsUp,
   Trash2,
@@ -34,6 +33,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
+import { ChatGlassHero } from "@/components/chat/chat-glass-hero";
 import { CitationViewerPanel } from "@/components/chat/citation-viewer-panel";
 import { MarkdownAnswer } from "@/components/chat/markdown-answer";
 import { AppShell } from "@/components/layout/app-shell";
@@ -128,6 +128,7 @@ function ChatWorkspaceContent() {
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
 
   const selectedRepo = useMemo(
     () => repositories.find((r) => r.id === selectedRepoId) ?? null,
@@ -907,21 +908,16 @@ function ChatWorkspaceContent() {
                     Loading conversation history...
                   </div>
                 ) : !activeConv && !isStreaming ? (
-                  <div className="flex h-full flex-col items-center justify-center space-y-5 text-center">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500/25 to-cyan-500/25 text-cyan-300">
-                      <Sparkles className="h-6 w-6" aria-hidden="true" />
-                    </div>
-                    <div className="max-w-md space-y-1.5">
-                      <h2 className="font-heading text-lg font-semibold text-white">
-                        Ask RepoMind about your codebase
-                      </h2>
-                      <p className="text-xs text-slate-400">
-                        Answers are grounded strictly in retrieved source chunks
-                        with clickable [E1] citations linking to exact lines.
-                      </p>
-                    </div>
+                  <div className="flex flex-col items-center space-y-4">
+                    <ChatGlassHero
+                      repoName={selectedRepo?.name}
+                      onStartAsking={() => composerRef.current?.focus()}
+                    />
+                    <p className="font-mono text-[11px] tracking-[0.04em] text-slate-400">
+                      Ask RepoMind about your codebase
+                    </p>
                     {selectedRepo && selectedRepo.chunk_count > 0 ? (
-                      <div className="grid max-w-xl gap-2 sm:grid-cols-2">
+                      <div className="grid w-full gap-2 sm:grid-cols-2">
                         {SAMPLE_PROMPTS.map((sample) => (
                           <button
                             key={sample}
@@ -1342,6 +1338,7 @@ function ChatWorkspaceContent() {
                   className="flex items-end gap-2"
                 >
                   <textarea
+                    ref={composerRef}
                     rows={2}
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}

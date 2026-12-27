@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Building2,
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AppShell } from "@/components/layout/app-shell";
+import { WorkspaceHlsHero } from "@/components/workspaces/workspace-hls-hero";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/card";
@@ -39,6 +40,7 @@ export default function WorkspacesPage() {
 
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
+  const createInputRef = useRef<HTMLInputElement | null>(null);
 
   const [detail, setDetail] = useState<WorkspaceDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -214,16 +216,19 @@ export default function WorkspacesPage() {
   return (
     <AppShell>
       <div className="space-y-6">
-        <div>
-          <Badge tone="cyan">Workspace Access Control (RBAC)</Badge>
-          <h1 className="mt-3 font-heading text-3xl font-bold text-white">
-            Workspaces &amp; Members
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Switch workspaces, create team spaces, and manage OWNER, ADMIN,
-            MEMBER, and VIEWER permissions enforced on the backend.
-          </p>
-        </div>
+        <WorkspaceHlsHero
+          activeWorkspaceName={activeWorkspace?.name ?? "Personal Workspace"}
+          activeWorkspaceRole={activeWorkspace?.role ?? "member"}
+          workspaceCount={workspaces.length}
+          memberCount={detail?.members.length ?? activeWorkspace?.member_count ?? 1}
+          onFocusCreate={() => {
+            createInputRef.current?.scrollIntoView({
+              behavior: "smooth",
+              block: "center",
+            });
+            createInputRef.current?.focus();
+          }}
+        />
 
         {errorMessage ? (
           <div
@@ -247,7 +252,7 @@ export default function WorkspacesPage() {
 
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Left Column: Workspace List + Create Form */}
-          <div className="space-y-6 lg:col-span-5">
+          <div id="create-workspace" className="scroll-mt-24 space-y-6 lg:col-span-5">
             <GlassCard className="p-5">
               <h2 className="font-heading text-base font-semibold text-white">
                 Create Workspace
@@ -257,6 +262,7 @@ export default function WorkspacesPage() {
               </p>
               <form onSubmit={handleCreate} className="mt-4 flex gap-2">
                 <Input
+                  ref={createInputRef}
                   placeholder="Platform Engineering"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
@@ -279,7 +285,7 @@ export default function WorkspacesPage() {
               </form>
             </GlassCard>
 
-            <GlassCard className="p-5">
+            <GlassCard id="workspace-list" className="scroll-mt-24 p-5">
               <div className="flex items-center justify-between">
                 <h2 className="font-heading text-base font-semibold text-white">
                   Your Workspaces ({workspaces.length})
@@ -382,7 +388,10 @@ export default function WorkspacesPage() {
                   </form>
 
                   {/* Members Section */}
-                  <div className="space-y-4 border-t border-white/10 pt-5">
+                  <div
+                    id="workspace-members"
+                    className="scroll-mt-24 space-y-4 border-t border-white/10 pt-5"
+                  >
                     <div className="flex items-center justify-between">
                       <h3 className="flex items-center gap-2 font-heading text-base font-semibold text-white">
                         <Users className="h-4 w-4 text-violet-300" aria-hidden="true" />

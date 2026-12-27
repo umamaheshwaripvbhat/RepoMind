@@ -104,7 +104,7 @@ export function FolderTree({
               ) : (
                 <FolderOpen className="h-3.5 w-3.5 shrink-0 text-violet-300" aria-hidden="true" />
               )}
-              <span className="truncate font-medium">{node.name}</span>
+              <span className="truncate font-mono text-[11px] font-medium">{node.name}</span>
             </button>
             {!isClosed ? renderNodes(node.children, depth + 1) : null}
           </div>

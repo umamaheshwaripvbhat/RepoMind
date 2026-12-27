@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AppShell } from "@/components/layout/app-shell";
+import { AIModelsVideoHero } from "@/components/settings/ai-models-video-hero";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/card";
@@ -109,30 +110,35 @@ export default function AIProviderSettingsPage() {
     }
   };
 
+  const configuredProvidersCount = config
+    ? config.providers.filter((p) => p.configured).length
+    : 0;
+  const activeModelLabel =
+    defaultModel.trim() ||
+    config?.providers.find((p) => p.provider === defaultProvider)
+      ?.default_model ||
+    "gemini-3.5-flash-lite";
+
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <Link
-              href="/settings"
-              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-200"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              Back to Account Settings
-            </Link>
-            <h1 className="mt-3 font-heading text-3xl font-bold text-white">
-              LLM Providers &amp; RAG Defaults
-            </h1>
-            <p className="mt-1 text-sm text-slate-400">
-              Inspect server-configured AI providers (Google Gemini, OpenAI,
-              Ollama) and configure workspace defaults. API keys remain strictly
-              in server environment variables and are never exposed here.
-            </p>
-          </div>
+      <div className="mx-auto max-w-5xl space-y-6">
+        <AIModelsVideoHero
+          configuredCount={configuredProvidersCount}
+          totalProviders={config?.providers.length ?? 3}
+          activeModelLabel={activeModelLabel}
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            href="/settings"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-200"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to Account Settings
+          </Link>
           <Link
             href="/chat"
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-cyan-400/35 bg-cyan-500/15 px-4 text-xs font-medium text-cyan-100 hover:bg-cyan-500/25"
+            className="inline-flex h-9 items-center gap-2 rounded-xl border border-cyan-400/35 bg-cyan-500/15 px-4 text-xs font-medium text-cyan-100 hover:bg-cyan-500/25"
           >
             Open AI Chat
           </Link>
@@ -166,7 +172,7 @@ export default function AIProviderSettingsPage() {
         ) : (
           <>
             {/* Provider Availability Cards */}
-            <div className="grid gap-4 md:grid-cols-3">
+            <div id="provider-cards" className="scroll-mt-24 grid gap-4 md:grid-cols-3">
               {config.providers.map((item) => (
                 <GlassCard key={item.provider} className="space-y-3 p-5">
                   <div className="flex items-center justify-between gap-2">
@@ -209,7 +215,7 @@ export default function AIProviderSettingsPage() {
             </div>
 
             {/* Workspace Defaults Form */}
-            <GlassCard className="p-6">
+            <GlassCard id="workspace-defaults" className="scroll-mt-24 p-6">
               <form onSubmit={(e) => void handleSave(e)} className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
                   <div>

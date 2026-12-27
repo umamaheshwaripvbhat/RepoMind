@@ -119,7 +119,7 @@ export function SystemStatusPanel() {
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <Activity className="h-5 w-5 text-cyan-300" aria-hidden="true" />
-            <h3 className="font-heading text-xl font-semibold text-white">
+            <h3 className="font-heading text-lg font-medium tracking-[-0.015em] text-white">
               Live Infrastructure &amp; Backend Connectivity
             </h3>
             {loading ? (

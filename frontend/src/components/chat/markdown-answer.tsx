@@ -151,7 +151,7 @@ export function MarkdownAnswer({
   };
 
   return (
-    <div className="space-y-2 text-sm leading-relaxed text-slate-200">
+    <div className="space-y-2.5 text-sm leading-[1.65] text-slate-200">
       {blocks.map((block, bIdx) => {
         if (block.type === "code") {
           return (

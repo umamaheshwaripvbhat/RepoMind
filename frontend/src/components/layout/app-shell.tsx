@@ -80,7 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-cyan-400 text-slate-950 shadow-lg shadow-violet-500/20">
                   <BrainCircuit className="h-5 w-5" aria-hidden="true" />
                 </span>
-                <span className="hidden font-heading text-lg font-bold tracking-tight sm:inline">
+                <span className="hidden font-heading text-[17px] font-semibold tracking-[-0.02em] sm:inline">
                   RepoMind
                 </span>
               </Link>
@@ -115,7 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     aria-label="Switch active workspace"
                     className="absolute left-0 mt-2 w-72 rounded-2xl border border-white/15 bg-[#0D1528]/95 p-2 shadow-2xl backdrop-blur-xl"
                   >
-                    <p className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                    <p className="px-3 py-1.5 font-mono text-[11px] font-medium tracking-[0.04em] text-slate-400">
                       Your Workspaces ({workspaces.length})
                     </p>
                     <div className="max-h-64 space-y-1 overflow-y-auto">

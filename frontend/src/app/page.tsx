@@ -1,16 +1,14 @@
 import {
   Activity,
-  ArrowDown,
   BarChart3,
-  BrainCircuit,
   GitBranch,
   Layers,
   ShieldCheck,
   Terminal,
 } from "lucide-react";
-import { LandingAuthActions } from "@/components/landing/landing-auth-actions";
 import { PipelineExplorer } from "@/components/landing/pipeline-explorer";
 import { SystemStatusPanel } from "@/components/landing/system-status-panel";
+import { VideoHero } from "@/components/landing/video-hero";
 import { Badge } from "@/components/ui/badge";
 import { GlassCard } from "@/components/ui/card";
 
@@ -74,121 +72,18 @@ const ROADMAP_STAGES = [
 export default function LandingPage() {
   return (
     <div className="relative min-h-screen overflow-x-clip">
-      {/* Top Frosted Navigation Bar */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#070B14]/75 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <a
-            href="#top"
-            className="flex items-center gap-2.5 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 rounded-lg"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-cyan-400 text-slate-950 shadow-lg shadow-violet-500/20">
-              <BrainCircuit className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <span className="font-heading text-lg font-bold tracking-tight">
-              RepoMind
-            </span>
-          </a>
+      {/* Full-Bleed Single-Viewport Video Hero */}
+      <VideoHero />
 
-          <nav aria-label="Primary sections" className="hidden items-center gap-6 md:flex">
-            <a
-              href="#pipeline"
-              className="text-sm text-slate-300 transition-colors hover:text-white"
-            >
-              RAG Pipeline
-            </a>
-            <a
-              href="#capabilities"
-              className="text-sm text-slate-300 transition-colors hover:text-white"
-            >
-              Capabilities
-            </a>
-            <a
-              href="#connectivity"
-              className="text-sm text-slate-300 transition-colors hover:text-white"
-            >
-              Live Status
-            </a>
-            <a
-              href="#roadmap"
-              className="text-sm text-slate-300 transition-colors hover:text-white"
-            >
-              Roadmap
-            </a>
-          </nav>
-
-          <LandingAuthActions />
-        </div>
-      </header>
-
-      <main id="top" className="mx-auto max-w-6xl space-y-24 px-4 pb-24 pt-16 sm:px-6 sm:pt-20">
-        {/* Hero Section */}
-        <section className="relative text-center">
-          <div className="mx-auto max-w-3xl space-y-6">
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <Badge tone="violet">RepoMind v1.0 · Codebase Intelligence</Badge>
-              <Badge tone="cyan">Hybrid RAG · Graphs · Change Impact</Badge>
-            </div>
-
-            <h1 className="font-heading text-4xl font-bold tracking-tight text-white sm:text-6xl sm:leading-[1.08]">
-              Understand Any Codebase with{" "}
-              <span className="bg-gradient-to-r from-violet-300 via-indigo-200 to-cyan-300 bg-clip-text text-transparent">
-                Grounded AI &amp; Dependency Graphs
-              </span>
-            </h1>
-
-            <p className="mx-auto max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
-              RepoMind combines Tree-sitter AST parsing, PostgreSQL{" "}
-              <code className="font-mono text-sm text-cyan-200">pgvector</code>,
-              versioned{" "}
-              <code className="font-mono text-sm text-cyan-200">bm25s</code>,
-              Cross-Encoder reranking, and NetworkX graph analysis to deliver
-              cited answers, architecture exploration, and measurable RAG
-              evaluation.
-            </p>
-
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <a
-                href="#connectivity"
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-cyan-500 px-6 text-sm font-semibold text-slate-950 shadow-lg shadow-violet-500/25 transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
-              >
-                Verify Live Connectivity
-                <ArrowDown className="h-4 w-4" aria-hidden="true" />
-              </a>
-              <a
-                href="#pipeline"
-                className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] px-6 text-sm font-medium text-slate-100 backdrop-blur-md transition-colors hover:bg-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
-              >
-                Explore 6-Step RAG Pipeline
-              </a>
-            </div>
-          </div>
-
-          <div className="mx-auto mt-12 grid max-w-4xl gap-3 sm:grid-cols-4">
-            {[
-              { label: "Embedding Model", value: "bge-small-en-v1.5 (384d)" },
-              { label: "Primary Lexical", value: "Versioned bm25s" },
-              { label: "Default LLM", value: "Gemini + OpenAI / Ollama" },
-              { label: "AST Languages", value: "Python · JS · TypeScript" },
-            ].map((item) => (
-              <GlassCard key={item.label} className="px-4 py-3.5 text-left">
-                <p className="text-[11px] uppercase tracking-wider text-slate-400">
-                  {item.label}
-                </p>
-                <p className="mt-1 font-mono text-xs font-medium text-slate-100">
-                  {item.value}
-                </p>
-              </GlassCard>
-            ))}
-          </div>
-        </section>
+      <main className="mx-auto max-w-6xl space-y-24 px-4 pb-24 pt-16 sm:px-6 sm:pt-20">
 
         {/* Live Frontend-Backend Connectivity Section */}
         <section id="connectivity" className="scroll-mt-24 space-y-4">
-          <div className="space-y-1">
-            <p className="font-mono text-xs uppercase tracking-wider text-cyan-300">
+          <div className="space-y-1.5">
+            <p className="font-mono text-xs font-medium tracking-[0.06em] text-cyan-300">
               End-to-End Foundation Test
             </p>
-            <h2 className="font-heading text-2xl font-semibold text-white sm:text-3xl">
+            <h2 className="font-display text-2xl font-normal tracking-[-0.02em] text-white sm:text-4xl">
               Frontend ↔ FastAPI ↔ PostgreSQL · pgvector · Redis · Celery
             </h2>
           </div>
@@ -198,13 +93,13 @@ export default function LandingPage() {
         {/* Interactive RAG Pipeline Explorer */}
         <section id="pipeline" className="scroll-mt-24 space-y-6">
           <div className="max-w-2xl space-y-2">
-            <p className="font-mono text-xs uppercase tracking-wider text-violet-300">
-              Beginner-Friendly Architecture Walkthrough
+            <p className="font-mono text-xs font-medium tracking-[0.06em] text-violet-300">
+              Interactive Architecture Walkthrough
             </p>
-            <h2 className="font-heading text-2xl font-semibold text-white sm:text-3xl">
-              How RepoMind&apos;s Advanced RAG Pipeline Works
+            <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-white sm:text-4xl">
+              How RepoMind&apos;s <span className="italic">Advanced RAG</span> Pipeline Works
             </h2>
-            <p className="text-sm leading-relaxed text-slate-400 sm:text-base">
+            <p className="max-w-[58ch] text-sm leading-[1.65] text-slate-400 sm:text-base">
               Select any stage below to inspect what it does, why naive RAG fails
               without it, and what artifacts it produces.
             </p>
@@ -215,11 +110,12 @@ export default function LandingPage() {
         {/* Core Capabilities Grid */}
         <section id="capabilities" className="scroll-mt-24 space-y-6">
           <div className="max-w-2xl space-y-2">
-            <p className="font-mono text-xs uppercase tracking-wider text-cyan-300">
+            <p className="font-mono text-xs font-medium tracking-[0.06em] text-cyan-300">
               Platform Architecture
             </p>
-            <h2 className="font-heading text-2xl font-semibold text-white sm:text-3xl">
-              Built for Codebase Accuracy, Security &amp; Measurable Quality
+            <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-white sm:text-4xl">
+              Built for Codebase Accuracy, Security &amp;{" "}
+              <span className="italic">Measurable Quality</span>
             </h2>
           </div>
 
@@ -238,10 +134,10 @@ export default function LandingPage() {
                       </span>
                       <Badge tone="neutral">{cap.tag}</Badge>
                     </div>
-                    <h3 className="font-heading text-lg font-semibold text-white">
+                    <h3 className="font-heading text-[17px] font-medium tracking-[-0.015em] text-white">
                       {cap.title}
                     </h3>
-                    <p className="text-sm leading-relaxed text-slate-300">
+                    <p className="text-sm leading-[1.65] text-slate-300">
                       {cap.description}
                     </p>
                   </div>
@@ -254,10 +150,10 @@ export default function LandingPage() {
         {/* Stage-by-Stage Roadmap */}
         <section id="roadmap" className="scroll-mt-24 space-y-6">
           <div className="max-w-2xl space-y-2">
-            <p className="font-mono text-xs uppercase tracking-wider text-violet-300">
+            <p className="font-mono text-xs font-medium tracking-[0.06em] text-violet-300">
               Incremental Delivery
             </p>
-            <h2 className="font-heading text-2xl font-semibold text-white sm:text-3xl">
+            <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-white sm:text-4xl">
               10-Stage Engineering Roadmap
             </h2>
           </div>

@@ -1,23 +1,47 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-newsreader), Georgia, "Times New Roman", serif;
+  --font-heading: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 :root {
   color-scheme: dark;
-  --font-inter: "Inter Variable";
-  --font-space-grotesk: "Space Grotesk Variable";
-  --font-jetbrains-mono: "JetBrains Mono Variable";
+  --font-ibm-plex-sans: "IBM Plex Sans";
+  --font-newsreader: "Newsreader Variable";
+  --font-ibm-plex-mono: "IBM Plex Mono";
+  --font-dotmatrix: "BubbledotICG-FinePos", "IBM Plex Mono", ui-monospace, monospace;
   --bg-canvas: #070b14;
   --bg-elevated: #0a1020;
+
+  /* Video-hero template tokens */
+  --hero-bg: #000000;
+  --hero-text: #ffffff;
+  --hero-muted: #8e8e8e;
+  --hero-nav-text: #2e2e2e;
+  --hero-pill-dark: #28282a;
+  --hero-sign-in-text: #c8c8c8;
+  --hero-nav-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  --hero-trust-border: rgba(255, 255, 255, 0.4);
+  --hero-trust-text: #c4c2c3;
+
+  /* Centralized typography scale & editorial rhythm tokens */
+  --tracking-display: -0.022em;
+  --tracking-heading: -0.015em;
+  --tracking-eyebrow: 0.08em;
+  --leading-display: 1.08;
+  --leading-heading: 1.2;
+  --leading-body: 1.62;
+  --leading-code: 1.6;
 }
 
 html {
   scroll-behavior: smooth;
   background-color: var(--bg-canvas);
+  font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -36,11 +60,507 @@ body {
     linear-gradient(180deg, #070b14 0%, #0a1020 55%, #070b14 100%);
   color: #e2e8f0;
   font-family: var(--font-sans);
+  line-height: var(--leading-body);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
+/* Editorial display serif (Newsreader) — hero & selected marketing headings only */
+.font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-display);
+}
+
+/* Application UI headings (IBM Plex Sans) — crisp, confident, restrained */
 .font-heading {
   font-family: var(--font-heading);
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-heading);
+}
+
+/* Technical code, file paths, identifiers, and numeric metrics (IBM Plex Mono) */
+code,
+pre,
+kbd,
+samp,
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+}
+
+pre,
+code {
+  line-height: var(--leading-code);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ensure React Flow canvases, nodes, edges, and controls inherit our typography tokens */
+.react-flow {
+  font-family: var(--font-sans);
+}
+
+.react-flow__edge-text {
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+/* ============================================================================
+   Full-Bleed Video Hero & Retro Dot-Matrix Display System
+   ============================================================================ */
+
+.font-dotmatrix {
+  font-family: var(--font-dotmatrix);
+}
+
+@keyframes heroSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes heroHeadlineFade {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes heroReveal {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.98);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes heroRevealPulse {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.96);
+    filter: blur(6px);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.015);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes heroOverlayIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes heroMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.hero-slide-down {
+  animation: heroSlideDown 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-headline-line {
+  display: block;
+  opacity: 0;
+  animation: heroHeadlineFade 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.hero-anim {
+  opacity: 0;
+  animation: heroReveal 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.hero-anim-pulse {
+  opacity: 0;
+  animation: heroRevealPulse 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.hero-overlay-in {
+  animation: heroOverlayIn 0.28s ease forwards;
+}
+
+.hero-menu-in {
+  animation: heroMenuIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Three 3x3px black dots under active nav item */
+.hero-nav-active {
+  position: relative;
+  opacity: 1 !important;
+}
+
+.hero-nav-active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: #111111;
+  transform: translateX(-50%);
+  box-shadow: -5px 0 0 #111111, 5px 0 0 #111111;
+}
+
+.hero-nav-active-mobile::after {
+  bottom: 8px;
+}
+
+/* Soft glowing white CTA pill */
+.hero-cta-pill {
+  background: #ffffff;
+  color: #0b0b0c;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.15),
+    0 0 22px rgba(255, 255, 255, 0.32),
+    0 0 44px rgba(255, 255, 255, 0.12);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+
+.hero-cta-pill:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.28),
+    0 0 30px rgba(255, 255, 255, 0.48),
+    0 0 60px rgba(255, 255, 255, 0.2);
+}
+
+/* Overlapping dark-ringed trust avatar lift */
+.hero-trust-ring {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hero-trust-group:hover .hero-trust-ring-1 {
+  transform: translateY(-2px);
+}
+.hero-trust-group:hover .hero-trust-ring-2 {
+  transform: translateY(-4px);
+}
+.hero-trust-group:hover .hero-trust-ring-3 {
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide-down,
+  .hero-headline-line,
+  .hero-anim,
+  .hero-anim-pulse,
+  .hero-overlay-in,
+  .hero-menu-in,
+  .neural-wipe,
+  .neural-lift,
+  .neural-draw {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+    clip-path: none !important;
+    filter: none !important;
+  }
+}
+
+/* ============================================================================
+   Account Neural Fibre-Optic Hero (Warm/Cool Stacked Glass CTA & Wipe Reveals)
+   ============================================================================ */
+
+.neural-veil {
+  background:
+    radial-gradient(
+      140% 60% at 50% 42%,
+      rgba(6, 10, 18, 0.34) 0%,
+      rgba(6, 10, 18, 0.16) 52%,
+      rgba(6, 10, 18, 0) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(6, 10, 18, 0.25) 0%,
+      rgba(6, 10, 18, 0.08) 45%,
+      rgba(6, 10, 18, 0.36) 100%
+    );
+}
+
+.neural-cta {
+  position: relative;
+  border-radius: 9999px;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(6, 12, 22, 0) 45%,
+      rgba(6, 12, 22, 0.12) 78%,
+      rgba(6, 12, 22, 0.28) 100%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(255, 226, 178, 0.17) 0%,
+      rgba(255, 236, 208, 0.07) 22%,
+      rgba(176, 206, 238, 0.03) 55%,
+      rgba(150, 196, 244, 0.09) 100%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.17) 12%,
+      rgba(255, 255, 255, 0.11) 26%,
+      rgba(255, 255, 255, 0.07) 42%,
+      rgba(255, 255, 255, 0.05) 60%,
+      rgba(255, 255, 255, 0.04) 80%,
+      rgba(255, 255, 255, 0.04) 100%
+    );
+  -webkit-backdrop-filter: blur(18px) saturate(0.45);
+  backdrop-filter: blur(18px) saturate(0.45);
+  box-shadow:
+    0 -2px 20px rgba(255, 224, 176, 0.2),
+    0 0 32px rgba(168, 204, 252, 0.16),
+    inset 0 1px 0 0 rgba(255, 251, 242, 0.45);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.neural-cta:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 -2px 26px rgba(255, 224, 176, 0.3),
+    0 0 42px rgba(168, 204, 252, 0.24),
+    inset 0 1px 0 0 rgba(255, 251, 242, 0.6);
+}
+
+.neural-cta::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.4px;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 252, 246, 0.95) 0%,
+      rgba(255, 252, 246, 0.2) 45%,
+      rgba(255, 252, 246, 0) 78%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(255, 228, 182, 0.95) 0%,
+      rgba(250, 236, 210, 0.7) 12%,
+      rgba(226, 230, 234, 0.03) 32%,
+      rgba(214, 226, 240, 0.02) 62%,
+      rgba(200, 228, 250, 0.7) 90%,
+      rgba(186, 224, 247, 0.95) 100%
+    );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.neural-rule {
+  background: linear-gradient(
+    180deg,
+    rgba(186, 200, 214, 0.7) 0%,
+    rgba(206, 220, 232, 0.92) 52%,
+    rgba(182, 198, 212, 0.68) 100%
+  );
+}
+
+@keyframes neuralWipe {
+  from {
+    clip-path: inset(-0.78em 0 calc(100% + 0.78em) 0);
+    translate: 0 9px;
+  }
+  to {
+    clip-path: inset(-0.78em 0 -0.78em 0);
+    translate: 0 0;
+  }
+}
+
+@keyframes neuralLift {
+  from {
+    opacity: 0;
+    translate: 0 9px;
+  }
+}
+
+@keyframes neuralDraw {
+  from {
+    scale: 1 0;
+  }
+}
+
+.neural-wipe {
+  animation: neuralWipe 0.95s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.neural-lift {
+  animation: neuralLift 0.7s cubic-bezier(0.25, 0.8, 0.35, 1) backwards;
+}
+
+.neural-draw {
+  transform-origin: top;
+  animation: neuralDraw 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* ============================================================================
+   Repository LŪMEN // ÍNDEX Precision HUD Hero Keyframes
+   ============================================================================ */
+
+@keyframes lumenFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lumenFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lumenSlideLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes lumenSlideRight {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes lumenScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes lumenGridRevealV {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes lumenGridRevealH {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.lumen-fade-up {
+  opacity: 0;
+  animation: lumenFadeUp 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lumen-fade-in {
+  opacity: 0;
+  animation: lumenFadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lumen-slide-left {
+  opacity: 0;
+  animation: lumenSlideLeft 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lumen-slide-right {
+  opacity: 0;
+  animation: lumenSlideRight 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lumen-scale-in {
+  opacity: 0;
+  animation: lumenScaleIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lumen-grid-v {
+  opacity: 0;
+  transform-origin: top;
+  animation: lumenGridRevealV 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lumen-grid-h {
+  opacity: 0;
+  transform-origin: left;
+  animation: lumenGridRevealH 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lumen-fade-up,
+  .lumen-fade-in,
+  .lumen-slide-left,
+  .lumen-slide-right,
+  .lumen-scale-in,
+  .lumen-grid-v,
+  .lumen-grid-h {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 /* Subtle dark scrollbars */

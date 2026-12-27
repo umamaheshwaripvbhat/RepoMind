@@ -198,7 +198,7 @@ export function RepositoryCard({
                 <div className="mt-2 flex items-center gap-1.5">
                   <Link
                     href={`/repos/${repo.id}`}
-                    className="truncate font-heading text-lg font-semibold text-white hover:text-cyan-200"
+                    className="truncate font-heading text-[16px] font-semibold tracking-[-0.015em] text-white hover:text-cyan-200"
                   >
                     {repo.name}
                   </Link>

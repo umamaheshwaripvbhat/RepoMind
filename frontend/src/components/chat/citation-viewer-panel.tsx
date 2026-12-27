@@ -147,7 +147,7 @@ export function CitationViewerPanel({
           <div className="h-full overflow-auto bg-[#060A13] p-4 font-mono text-xs leading-relaxed">
             {citation.snippet.split("\n").map((line, i) => (
               <div key={i} className="flex gap-3 bg-cyan-500/10 px-2">
-                <span className="w-9 shrink-0 select-none text-right text-cyan-300/80">
+                <span className="w-9 shrink-0 select-none text-right tabular-nums text-cyan-300/80">
                   {citation.start_line + i}
                 </span>
                 <span className="whitespace-pre text-slate-100">
