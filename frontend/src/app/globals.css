@@ -556,11 +556,65 @@ code {
   .lumen-slide-right,
   .lumen-scale-in,
   .lumen-grid-v,
-  .lumen-grid-h {
+  .lumen-grid-h,
+  .ws-line-rise,
+  .ws-sub-in,
+  .ws-pill-in {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
+    filter: none !important;
   }
+}
+
+/* ============================================================================
+   Workspaces Violet Dot-Matrix Globe Hero (Masked Line Rise & Dual Cross-Fade)
+   ============================================================================ */
+
+@keyframes wsLineRise {
+  from {
+    transform: translateY(105%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes wsSubIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+@keyframes wsPillIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.972);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ws-line-rise {
+  display: block;
+  animation: wsLineRise 1.05s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ws-sub-in {
+  animation: wsSubIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ws-pill-in {
+  animation: wsPillIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Subtle dark scrollbars */

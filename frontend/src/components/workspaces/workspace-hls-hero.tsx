@@ -1,125 +1,348 @@
 "use client";
 
-import { ArrowDownRight, Building2, Plus, ShieldCheck, Users } from "lucide-react";
-import { AmbientPageVideo } from "@/components/ui/ambient-page-video";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 
-const DEFAULT_HLS_URL =
-  "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
-const FALLBACK_MP4_URL =
-  "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260809_012548_ef22562c-c0ae-4816-ad9d-f8922af4e6a7.mp4";
+const GLOBE_VIDEO_URL =
+  "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260912_104036_bd6924f6-3c8e-417e-8465-6d03c8c2e9e6.mp4";
+const GLOBE_POSTER_URL =
+  "https://d2ol7oe51mr4n9.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/82e7eb75-c65f-490a-99b5-f3d1cad54200.webp";
 
 interface WorkspaceHlsHeroProps {
   activeWorkspaceName: string;
   activeWorkspaceRole: string;
   workspaceCount: number;
   memberCount: number;
-  hlsSrc?: string;
   onFocusCreate: () => void;
 }
 
+function ArrowSvg({ className = "h-3 w-3.5" }: { className?: string }) {
+  return (
+    <svg
+      className={`shrink-0 ${className}`}
+      viewBox="0 0 12 10"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M0.8 5h10M7.1 1.4 10.9 5l-3.8 3.6"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Full-page fixed dual-video cross-fading violet dot-matrix Earth globe
+ * backdrop + centered masked-line-rise hero for the Workspaces section.
+ */
 export function WorkspaceHlsHero({
   activeWorkspaceName,
   activeWorkspaceRole,
   workspaceCount,
   memberCount,
-  hlsSrc = DEFAULT_HLS_URL,
   onFocusCreate,
 }: WorkspaceHlsHeroProps) {
+  const videoARef = useRef<HTMLVideoElement | null>(null);
+  const videoBRef = useRef<HTMLVideoElement | null>(null);
+  const [activeLayer, setActiveLayer] = useState<"A" | "B">("A");
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Seamless 0.9s dual-video cross-fade at the 10s loop boundary
+  useEffect(() => {
+    const a = videoARef.current;
+    const b = videoBRef.current;
+    if (!a || !b) return;
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReducedMotion) {
+      a.removeAttribute("autoplay");
+      a.pause();
+      b.pause();
+      try {
+        a.currentTime = 0;
+      } catch {}
+      return;
+    }
+
+    const FADE = 0.9;
+    let cur: HTMLVideoElement = a;
+    let nxt: HTMLVideoElement = b;
+    let curId: "A" | "B" = "A";
+    let swapping = false;
+    let swapTimer: number | null = null;
+
+    const safePlay = (v: HTMLVideoElement) => {
+      const p = v.play();
+      if (p) p.catch(() => {});
+    };
+
+    safePlay(a);
+
+    const tick = () => {
+      if (swapping || !cur.duration) return;
+      if (cur.duration - cur.currentTime > FADE) return;
+
+      swapping = true;
+      const out = cur;
+      const nextId: "A" | "B" = curId === "A" ? "B" : "A";
+      try {
+        nxt.currentTime = 0;
+      } catch {}
+      safePlay(nxt);
+      setActiveLayer(nextId);
+
+      const prevCur = cur;
+      cur = nxt;
+      nxt = prevCur;
+      curId = nextId;
+
+      swapTimer = window.setTimeout(() => {
+        out.pause();
+        try {
+          out.currentTime = 0;
+        } catch {}
+        swapping = false;
+      }, FADE * 1000 + 100);
+    };
+
+    a.addEventListener("timeupdate", tick);
+    b.addEventListener("timeupdate", tick);
+
+    return () => {
+      a.removeEventListener("timeupdate", tick);
+      b.removeEventListener("timeupdate", tick);
+      if (swapTimer !== null) window.clearTimeout(swapTimer);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <>
-      {/* Continuous Full-Page HLS Video Background behind the entire Workspaces page */}
-      <AmbientPageVideo
-        src={FALLBACK_MP4_URL}
-        hlsSrc={hlsSrc}
-        opacityClass="opacity-70"
-        scrimClass="bg-gradient-to-tr from-[#05070c]/90 via-[#05070c]/55 to-[#05070c]/30"
-      />
-      <section className="relative flex min-h-[430px] w-full flex-col justify-between overflow-hidden rounded-[28px] border border-white/15 bg-black/25 p-5 backdrop-blur-[2px] shadow-[0_24px_64px_rgba(0,0,0,0.45)] sm:min-h-[490px] sm:p-8">
-        {/* Glassmorphic Navigation Header */}
-      <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-2.5 backdrop-blur-xl">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-cyan-200">
-            <Building2 className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate font-heading text-xs font-semibold text-white sm:text-sm">
-              {activeWorkspaceName}
-            </p>
-            <p className="font-mono text-[10px] tracking-[0.06em] text-cyan-200/90">
-              {activeWorkspaceRole.toUpperCase()} ACCESS
-            </p>
-          </div>
-        </div>
-
-        <nav
-          aria-label="Workspace sections"
-          className="hidden items-center gap-1 md:flex"
+      {/* Continuous Full-Page Dual-Video Cross-Fading Violet Globe Backdrop */}
+      <div
+        role="img"
+        aria-label="Stylised globe of Earth rendered as a purple dot matrix against a starfield, slowly rotating"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-black"
+      >
+        <video
+          ref={videoARef}
+          className={`absolute inset-0 h-full w-full object-cover object-[51%_8%] transition-opacity duration-[900ms] ease-linear ${
+            activeLayer === "A" ? "opacity-85" : "opacity-0"
+          }`}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          disablePictureInPicture
+          aria-hidden="true"
+          poster={GLOBE_POSTER_URL}
         >
-          <a
-            href="#create-workspace"
-            className="rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200/85 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            Create Space
-          </a>
+          <source src={GLOBE_VIDEO_URL} type="video/mp4" />
+        </video>
+        <video
+          ref={videoBRef}
+          className={`absolute inset-0 h-full w-full object-cover object-[51%_8%] transition-opacity duration-[900ms] ease-linear ${
+            activeLayer === "B" ? "opacity-85" : "opacity-0"
+          }`}
+          muted
+          loop
+          playsInline
+          preload="auto"
+          disablePictureInPicture
+          aria-hidden="true"
+          poster={GLOBE_POSTER_URL}
+        >
+          <source src={GLOBE_VIDEO_URL} type="video/mp4" />
+        </video>
+        <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/30 to-black/75" />
+      </div>
+
+      {/* Centered Foreground Hero Section */}
+      <section className="relative flex min-h-[500px] w-full flex-col justify-between overflow-hidden rounded-[28px] border border-white/10 bg-black/15 px-5 py-6 text-white backdrop-blur-[1px] sm:min-h-[560px] sm:px-8 sm:py-7">
+        {/* Top Floating Nav Bar */}
+        <header className="relative z-20 flex items-center justify-between gap-4">
           <a
             href="#workspace-list"
-            className="rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200/85 transition-colors hover:bg-white/10 hover:text-white"
+            className="ws-pill-in font-heading text-xl font-extrabold tracking-tight text-white sm:text-2xl"
+            style={{ animationDelay: "0.35s" }}
           >
-            Your Workspaces
+            Workspaces
           </a>
-          <a
-            href="#workspace-members"
-            className="rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200/85 transition-colors hover:bg-white/10 hover:text-white"
+
+          {/* Desktop Center Nav Links */}
+          <nav
+            aria-label="Workspace sections"
+            className="hidden items-center gap-6 text-xs font-medium text-[#ededed] lg:flex"
           >
-            Team &amp; Roles
-          </a>
-        </nav>
+            <a
+              href="#create-workspace"
+              className="transition-colors hover:text-white"
+            >
+              Create Space
+            </a>
+            <a
+              href="#workspace-list"
+              className="transition-colors hover:text-white"
+            >
+              Your Workspaces
+            </a>
+            <a
+              href="#workspace-members"
+              className="transition-colors hover:text-white"
+            >
+              Team &amp; Roles
+            </a>
+            <Link
+              href="/dashboard"
+              className="transition-colors hover:text-white"
+            >
+              Repositories
+            </Link>
+            <Link
+              href="/settings/ai"
+              className="transition-colors hover:text-white"
+            >
+              AI Models
+            </Link>
+          </nav>
 
-        <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-slate-200">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/40 px-3 py-1">
-            <Users className="h-3 w-3 text-cyan-300" aria-hidden="true" />
-            {workspaceCount} space{workspaceCount === 1 ? "" : "s"} ·{" "}
-            {memberCount} member{memberCount === 1 ? "" : "s"}
-          </span>
-        </div>
-      </header>
+          {/* Desktop Right Pills */}
+          <div className="hidden items-center gap-2 lg:flex">
+            <span className="inline-flex h-8 items-center rounded-full bg-[#181818] px-3.5 font-mono text-[11px] font-medium tabular-nums text-[#e8e8e8]">
+              {workspaceCount} Space{workspaceCount === 1 ? "" : "s"} ·{" "}
+              {memberCount} Member{memberCount === 1 ? "" : "s"}
+            </span>
+            <button
+              type="button"
+              onClick={onFocusCreate}
+              className="inline-flex h-8 items-center gap-2 rounded-full bg-[#fdfdfd] px-4 text-xs font-medium text-[#050505] transition-colors hover:bg-white cursor-pointer"
+            >
+              <span>New Space</span>
+              <ArrowSvg className="h-2.5 w-3" />
+            </button>
+          </div>
 
-      {/* Bottom-Left Hero Content */}
-      <div className="relative z-10 mt-auto max-w-xl pt-16 text-left sm:pt-24">
-        <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 font-mono text-[11px] font-medium tracking-[0.06em] text-cyan-200 backdrop-blur-md">
-          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          Workspace Access Control · RBAC
-        </div>
-
-        <h1 className="mt-4 font-display text-3xl font-normal tracking-[-0.02em] text-white sm:text-5xl sm:leading-[1.06]">
-          Workspaces &amp; <span className="italic text-cyan-200">Members</span>
-        </h1>
-
-        <p className="mt-3 max-w-[48ch] text-sm leading-[1.65] text-slate-200/85 sm:text-[15px]">
-          Isolate repositories by team, switch active environments instantly,
-          and enforce OWNER, ADMIN, MEMBER, and VIEWER permissions across every
-          API route.
-        </p>
-
-        <div className="mt-6 flex flex-wrap items-center gap-3">
+          {/* Mobile Burger Pill (< lg) */}
           <button
             type="button"
-            onClick={onFocusCreate}
-            className="hero-cta-pill inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-expanded={menuOpen}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            className="inline-flex h-9 w-11 items-center justify-center rounded-full bg-[#181818] cursor-pointer lg:hidden"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            New Workspace
+            <span className="relative block h-[1.5px] w-4 rounded-full bg-[#ededed] before:absolute before:-top-[5px] before:left-0 before:h-[1.5px] before:w-4 before:rounded-full before:bg-[#ededed] after:absolute after:top-[5px] after:left-0 after:h-[1.5px] after:w-4 after:rounded-full after:bg-[#ededed]" />
           </button>
-          <a
-            href="#workspace-members"
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-white/20 bg-white/[0.08] px-5 text-sm font-medium text-white backdrop-blur-md transition-colors hover:bg-white/[0.15]"
+        </header>
+
+        {/* Mobile Frosted Menu Panel */}
+        {menuOpen ? (
+          <nav
+            aria-label="Mobile workspace links"
+            className="absolute right-5 top-16 z-30 flex w-[min(300px,calc(100%-40px))] flex-col rounded-[20px] border border-white/10 bg-[#0a0a0c]/90 p-2.5 shadow-[0_24px_60px_rgba(0,0,0,0.55)] backdrop-blur-xl lg:hidden"
           >
-            Manage Members
-            <ArrowDownRight className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-          </a>
+            <a
+              href="#create-workspace"
+              onClick={() => setMenuOpen(false)}
+              className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#ededed] hover:bg-white/5 hover:text-white"
+            >
+              Create Space
+            </a>
+            <a
+              href="#workspace-list"
+              onClick={() => setMenuOpen(false)}
+              className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#ededed] hover:bg-white/5 hover:text-white"
+            >
+              Your Workspaces
+            </a>
+            <a
+              href="#workspace-members"
+              onClick={() => setMenuOpen(false)}
+              className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#ededed] hover:bg-white/5 hover:text-white"
+            >
+              Team &amp; Roles
+            </a>
+            <div className="my-2 h-px bg-white/10" />
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                onFocusCreate();
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#fdfdfd] px-4 py-3 text-sm font-semibold text-[#050505] hover:bg-white cursor-pointer"
+            >
+              <span>New Workspace</span>
+              <ArrowSvg className="h-3 w-3.5" />
+            </button>
+          </nav>
+        ) : null}
+
+        {/* Centered Hero Content */}
+        <div className="relative z-10 my-auto flex flex-col items-center py-10 text-center sm:py-14">
+          <p className="ws-pill-in mb-4 rounded-full border border-white/15 bg-black/55 px-3.5 py-1 font-mono text-[11px] font-medium text-violet-200 backdrop-blur-md">
+            {activeWorkspaceName} · {activeWorkspaceRole.toUpperCase()}
+          </p>
+
+          {/* Two-line Masked Rising Headline */}
+          <h1 className="font-heading text-4xl font-medium leading-[1.03] tracking-[-0.025em] text-white sm:text-6xl lg:text-[74px]">
+            <span className="block overflow-hidden pt-1">
+              <span className="ws-line-rise" style={{ animationDelay: "0.12s" }}>
+                Workspace
+              </span>
+            </span>
+            <span className="block overflow-hidden pb-1">
+              <span className="ws-line-rise" style={{ animationDelay: "0.22s" }}>
+                Governance
+              </span>
+            </span>
+          </h1>
+
+          {/* Subtitle with Blur-Settle Reveal */}
+          <p
+            className="ws-sub-in mt-4 max-w-[48ch] text-sm font-light leading-[1.62] text-[#f6f6f6]/90 sm:text-base"
+            style={{ animationDelay: "0.45s" }}
+          >
+            Isolate repositories by team, switch active environments instantly,
+            and enforce OWNER, ADMIN, MEMBER, and VIEWER permissions across
+            every route.
+          </p>
+
+          {/* Dual Pill CTAs */}
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={onFocusCreate}
+              className="ws-pill-in inline-flex h-11 items-center gap-2.5 rounded-full bg-[#fdfdfd] px-5 text-sm font-medium text-[#050505] transition-colors hover:bg-white cursor-pointer"
+              style={{ animationDelay: "0.68s" }}
+            >
+              <span>New Workspace</span>
+              <ArrowSvg />
+            </button>
+            <a
+              href="#workspace-members"
+              className="ws-pill-in inline-flex h-11 items-center gap-2.5 rounded-full border border-white/[0.12] bg-black/75 px-5 text-sm font-medium text-[#d9d9d9] backdrop-blur-sm transition-colors hover:border-white/20 hover:bg-black/65 hover:text-white"
+              style={{ animationDelay: "0.75s" }}
+            >
+              <span>Manage Members</span>
+              <ArrowSvg />
+            </a>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
     </>
   );
 }
