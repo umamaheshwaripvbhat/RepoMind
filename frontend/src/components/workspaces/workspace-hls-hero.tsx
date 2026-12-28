@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import Hls from "hls.js";
 import { ArrowDownRight, Building2, Plus, ShieldCheck, Users } from "lucide-react";
+import { AmbientPageVideo } from "@/components/ui/ambient-page-video";
 
 const DEFAULT_HLS_URL =
   "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
@@ -26,85 +25,17 @@ export function WorkspaceHlsHero({
   hlsSrc = DEFAULT_HLS_URL,
   onFocusCreate,
 }: WorkspaceHlsHeroProps) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    const loadFallbackMp4 = () => {
-      if (video.src !== FALLBACK_MP4_URL) {
-        video.src = FALLBACK_MP4_URL;
-        if (!prefersReducedMotion) {
-          void video.play().catch(() => {});
-        }
-      }
-    };
-
-    let hls: Hls | null = null;
-
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = hlsSrc;
-      video.addEventListener("error", loadFallbackMp4, { once: true });
-      if (!prefersReducedMotion) {
-        void video.play().catch(() => {});
-      }
-    } else if (Hls.isSupported()) {
-      hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: false,
-      });
-      hls.loadSource(hlsSrc);
-      hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        if (!prefersReducedMotion) {
-          void video.play().catch(() => {});
-        }
-      });
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) {
-          hls?.destroy();
-          hls = null;
-          loadFallbackMp4();
-        }
-      });
-    } else {
-      loadFallbackMp4();
-    }
-
-    return () => {
-      video.removeEventListener("error", loadFallbackMp4);
-      if (hls) {
-        hls.destroy();
-      }
-    };
-  }, [hlsSrc]);
-
   return (
-    <section className="relative flex min-h-[430px] w-full flex-col justify-between overflow-hidden rounded-[28px] border border-white/15 bg-[#05070c] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.5)] sm:min-h-[490px] sm:p-8">
-      {/* Full-Bleed HLS Video Background */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#05070c]"
-      >
-        <video
-          ref={videoRef}
-          className="absolute inset-0 h-full w-full object-cover opacity-75"
-          autoPlay
-          muted
-          loop
-          playsInline
-        />
-        {/* Bottom-left editorial contrast scrim + top glassmorphic depth */}
-        <div className="absolute inset-0 bg-gradient-to-tr from-[#05070c]/95 via-[#05070c]/55 to-[#05070c]/20" />
-        <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#05070c]/75 to-transparent" />
-      </div>
-
-      {/* Glassmorphic Navigation Header */}
+    <>
+      {/* Continuous Full-Page HLS Video Background behind the entire Workspaces page */}
+      <AmbientPageVideo
+        src={FALLBACK_MP4_URL}
+        hlsSrc={hlsSrc}
+        opacityClass="opacity-70"
+        scrimClass="bg-gradient-to-tr from-[#05070c]/90 via-[#05070c]/55 to-[#05070c]/30"
+      />
+      <section className="relative flex min-h-[430px] w-full flex-col justify-between overflow-hidden rounded-[28px] border border-white/15 bg-black/25 p-5 backdrop-blur-[2px] shadow-[0_24px_64px_rgba(0,0,0,0.45)] sm:min-h-[490px] sm:p-8">
+        {/* Glassmorphic Navigation Header */}
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-2.5 backdrop-blur-xl">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-cyan-200">
@@ -189,5 +120,6 @@ export function WorkspaceHlsHero({
         </div>
       </div>
     </section>
+    </>
   );
 }

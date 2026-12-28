@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Menu, X } from "lucide-react";
 import { ShinyText } from "@/components/settings/shiny-text";
+import { AmbientPageVideo } from "@/components/ui/ambient-page-video";
 
 const AI_MODELS_VIDEO_URL =
   "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260328_105406_16f4600d-7a92-4292-b96e-b19156c7830a.mp4";
@@ -31,25 +32,15 @@ export function AIModelsVideoHero({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <section className="relative flex min-h-[560px] w-full flex-col justify-between overflow-hidden rounded-[28px] border border-white/15 bg-black text-white shadow-[0_24px_64px_rgba(0,0,0,0.55)] lg:min-h-[640px]">
-      {/* Exact Full-Screen Looping CloudFront Video Background */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-black"
-      >
-        <video
-          className="absolute inset-0 h-full w-full object-cover opacity-80"
-          autoPlay
-          loop
-          muted
-          playsInline
-        >
-          <source src={AI_MODELS_VIDEO_URL} type="video/mp4" />
-        </video>
-        <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/35 to-black/75" />
-      </div>
-
-      {/* Foreground Content */}
+    <>
+      {/* Continuous Full-Page Video Background behind the entire AI Models page */}
+      <AmbientPageVideo
+        src={AI_MODELS_VIDEO_URL}
+        opacityClass="opacity-75"
+        scrimClass="bg-gradient-to-b from-black/50 via-black/45 to-black/80"
+      />
+      <section className="relative flex min-h-[560px] w-full flex-col justify-between overflow-hidden rounded-[28px] border border-white/15 bg-black/25 text-white backdrop-blur-[2px] shadow-[0_24px_64px_rgba(0,0,0,0.45)] lg:min-h-[640px]">
+        {/* Foreground Content */}
       <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-between px-5 py-6 sm:px-8 sm:py-8">
         {/* Top Navigation Bar */}
         <header className="flex items-center justify-between gap-4">
@@ -183,5 +174,6 @@ export function AIModelsVideoHero({
         </div>
       </div>
     </section>
+    </>
   );
 }

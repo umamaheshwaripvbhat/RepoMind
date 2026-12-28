@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
+import { AmbientPageVideo } from "@/components/ui/ambient-page-video";
 
 const NEURAL_VIDEO_URL =
   "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260912_104303_0c6d60b2-9353-408e-9449-585108a22fb5.mp4";
@@ -26,52 +27,19 @@ export function AccountNeuralHero({
   userEmail,
   activeSessionsCount,
 }: AccountNeuralHeroProps) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Honor prefers-reduced-motion by pausing the video on its first frame
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || typeof window === "undefined" || !window.matchMedia) return;
-
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => {
-      if (mq.matches) {
-        video.pause();
-      } else {
-        void video.play().catch(() => {});
-      }
-    };
-    sync();
-    if (mq.addEventListener) {
-      mq.addEventListener("change", sync);
-      return () => mq.removeEventListener("change", sync);
-    }
-    return undefined;
-  }, []);
-
   return (
-    <section className="relative flex min-h-[540px] w-full flex-col justify-between overflow-hidden rounded-[28px] border border-white/15 bg-[#02060f] px-5 py-6 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55)] sm:min-h-[600px] sm:px-8 sm:py-8">
-      {/* Exact Golden/Blue Fibre-Optic Video Background + First-Frame Poster */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#03060c]"
-      >
-        <video
-          ref={videoRef}
-          className="absolute inset-0 h-full w-full object-cover object-center"
-          autoPlay
-          muted
-          loop
-          playsInline
-          preload="auto"
-          poster={NEURAL_POSTER_URL}
-          src={NEURAL_VIDEO_URL}
-        />
-        <div className="neural-veil absolute inset-0" />
-      </div>
-
-      {/* Top Navigation Bar */}
+    <>
+      {/* Continuous Full-Page Golden/Blue Fibre-Optic Video behind the entire Account page */}
+      <AmbientPageVideo
+        src={NEURAL_VIDEO_URL}
+        poster={NEURAL_POSTER_URL}
+        opacityClass="opacity-85"
+        scrimClass="neural-veil"
+      />
+      <section className="relative flex min-h-[540px] w-full flex-col justify-between overflow-hidden rounded-[28px] border border-white/15 bg-black/20 px-5 py-6 text-white backdrop-blur-[2px] shadow-[0_24px_64px_rgba(0,0,0,0.45)] sm:min-h-[600px] sm:px-8 sm:py-8">
+        {/* Top Navigation Bar */}
       <header className="relative z-20 flex items-center justify-between gap-4">
         <a
           href="#profile-form"
@@ -269,5 +237,6 @@ export function AccountNeuralHero({
         </p>
       </footer>
     </section>
+    </>
   );
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { GitBranch, Menu, X } from "lucide-react";
+import { AmbientPageVideo } from "@/components/ui/ambient-page-video";
 
 const LUMEN_VIDEO_URL =
   "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260813_115057_94c3699b-0fd1-4124-bcf3-3626bb8c1f77.mp4";
@@ -116,18 +117,15 @@ export function RepoLumenHero({
     : branch;
 
   return (
-    <section className="relative h-[640px] w-full overflow-hidden border border-white/15 bg-black md:h-[720px]">
-      {/* Layer 0: Exact CloudFront Looping Video (No dark scrim per spec) */}
-      <video
-        className="lumen-fade-in absolute inset-0 h-full w-full object-cover"
+    <>
+      {/* Continuous Full-Page Glowing LŪMEN Video behind the entire Repository page */}
+      <AmbientPageVideo
         src={LUMEN_VIDEO_URL}
-        autoPlay
-        muted
-        loop
-        playsInline
+        opacityClass="opacity-85"
+        scrimClass="bg-gradient-to-b from-black/25 via-black/35 to-black/70"
       />
-
-      {/* Layer 1: Content */}
+      <section className="relative h-[640px] w-full overflow-hidden border border-white/15 bg-black/20 backdrop-blur-[2px] md:h-[720px]">
+        {/* Layer 1: Content */}
       <div className="relative z-10 h-full w-full">
         {/* Top Navigation */}
         <nav className="absolute left-0 top-0 flex w-full items-center px-5 py-5 md:px-[35px] md:py-[27px]">
@@ -296,7 +294,7 @@ export function RepoLumenHero({
 
         {/* Main Repository Heading (Exact 20px / 35px gutter) */}
         <h1
-          className="lumen-fade-up absolute left-5 top-[120px] max-w-[300px] break-words font-heading text-[32px] font-normal leading-[1.04] text-white sm:top-[140px] sm:max-w-[440px] sm:text-[46px] md:left-[35px] md:top-[150px] md:max-w-[560px] md:text-[58px]"
+          className="lumen-fade-up absolute left-5 top-[105px] max-w-[300px] break-all font-heading text-[26px] font-normal leading-[1.08] text-white sm:top-[125px] sm:max-w-[440px] sm:text-[38px] md:left-[35px] md:top-[135px] md:max-w-[540px] md:text-[46px]"
           style={{ animationDelay: "400ms" }}
         >
           {repoName}
@@ -420,5 +418,6 @@ export function RepoLumenHero({
         </div>
       </div>
     </section>
+    </>
   );
 }

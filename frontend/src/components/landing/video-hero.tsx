@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { BrainCircuit, GitBranch, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
+import { AmbientPageVideo } from "@/components/ui/ambient-page-video";
 
 const HERO_VIDEO_URL =
   "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260809_012548_ef22562c-c0ae-4816-ad9d-f8922af4e6a7.mp4";
@@ -131,27 +132,17 @@ export function VideoHero() {
   const authLabel = !loading && isAuthenticated ? "Dashboard" : "Sign in";
 
   return (
-    <section
-      id="top"
-      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-between overflow-hidden bg-black px-[clamp(14px,3vw,32px)] py-[clamp(16px,2.4vh,28px)] text-white"
-    >
-      {/* Exact Full-Bleed Background Video */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-black"
+    <>
+      {/* Continuous Full-Page Matrix-Wave Video Background */}
+      <AmbientPageVideo
+        src={HERO_VIDEO_URL}
+        opacityClass="opacity-85"
+        scrimClass="bg-gradient-to-b from-black/25 via-black/35 to-black/75"
+      />
+      <section
+        id="top"
+        className="relative z-10 flex min-h-[100dvh] w-full flex-col items-center justify-between overflow-hidden px-[clamp(14px,3vw,32px)] py-[clamp(16px,2.4vh,28px)] text-white"
       >
-        <video
-          className="absolute inset-0 h-full w-full object-cover"
-          autoPlay
-          muted
-          loop
-          playsInline
-        >
-          <source src={HERO_VIDEO_URL} type="video/mp4" />
-        </video>
-        {/* Subtle bottom transition vignette into the dark canvas below the fold */}
-        <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-[#070B14]" />
-      </div>
 
       {/* 1) Floating Header */}
       <header className="hero-slide-down relative z-20 flex w-full max-w-[720px] shrink-0 items-center justify-between gap-[clamp(14px,2.8vw,28px)] md:justify-center">
@@ -370,5 +361,6 @@ export function VideoHero() {
         ))}
       </div>
     </section>
+    </>
   );
 }

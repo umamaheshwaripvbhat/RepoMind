@@ -75,7 +75,7 @@ export default function LandingPage() {
       {/* Full-Bleed Single-Viewport Video Hero */}
       <VideoHero />
 
-      <main className="mx-auto max-w-6xl space-y-24 px-4 pb-24 pt-16 sm:px-6 sm:pt-20">
+      <main className="relative z-10 mx-auto max-w-6xl space-y-24 px-4 pb-24 pt-16 sm:px-6 sm:pt-20">
 
         {/* Live Frontend-Backend Connectivity Section */}
         <section id="connectivity" className="scroll-mt-24 space-y-4">
@@ -191,7 +191,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-white/10 bg-[#070B14]/80 py-8">
+      <footer className="relative z-10 border-t border-white/10 bg-[#070B14]/70 py-8 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-center text-xs text-slate-400 sm:flex-row sm:px-6 sm:text-left">
           <p>
             RepoMind v1.0 · PostgreSQL 16 + pgvector · Redis 7 · FastAPI ·

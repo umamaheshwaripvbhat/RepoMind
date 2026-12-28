@@ -8,6 +8,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
+import { AmbientPageVideo } from "@/components/ui/ambient-page-video";
 
 const HERO_VIDEO_URL =
   "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260809_012548_ef22562c-c0ae-4816-ad9d-f8922af4e6a7.mp4";
@@ -67,25 +68,15 @@ export function DashboardVideoHero({
   ];
 
   return (
-    <section className="relative overflow-hidden rounded-[28px] border border-white/15 bg-black px-5 py-8 shadow-[0_20px_60px_rgba(0,0,0,0.45)] sm:px-8 sm:py-10">
-      {/* Exact Full-Bleed Looping Video Background */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-black"
-      >
-        <video
-          className="absolute inset-0 h-full w-full object-cover opacity-80"
-          autoPlay
-          muted
-          loop
-          playsInline
-        >
-          <source src={HERO_VIDEO_URL} type="video/mp4" />
-        </video>
-        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/35 to-black/80" />
-      </div>
-
-      {/* Foreground Content */}
+    <>
+      {/* Continuous Full-Page Video Background behind the entire Dashboard */}
+      <AmbientPageVideo
+        src={HERO_VIDEO_URL}
+        opacityClass="opacity-70"
+        scrimClass="bg-gradient-to-b from-black/45 via-black/50 to-black/80"
+      />
+      <section className="relative overflow-hidden rounded-[28px] border border-white/15 bg-black/30 px-5 py-8 backdrop-blur-md shadow-[0_20px_60px_rgba(0,0,0,0.4)] sm:px-8 sm:py-10">
+        {/* Foreground Content */}
       <div className="relative z-10 flex flex-col items-center text-center">
         {/* Overlapping Dark-Ringed Workspace Pill */}
         <div className="hero-trust-group mb-5 inline-flex items-center">
@@ -179,5 +170,6 @@ export function DashboardVideoHero({
         </div>
       </div>
     </section>
+    </>
   );
 }
