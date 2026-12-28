@@ -85,29 +85,37 @@ function RepositoryDetailContent() {
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [repoData, fileList, findingList] = await Promise.all([
-        fetchRepositoryDetail(repoId),
-        fetchRepositoryFiles(repoId),
-        fetchRepositoryFindings(repoId),
-      ]);
-      setDetail(repoData);
-      setRenameDraft(repoData.name);
-      setFiles(fileList);
-      setFindings(findingList);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof ApiClientError
-          ? err.message
-          : "Unable to load repository details."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [repoId]);
+  const loadAll = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!opts?.silent) {
+        setLoading(true);
+      }
+      try {
+        const [repoData, fileList, findingList] = await Promise.all([
+          fetchRepositoryDetail(repoId),
+          fetchRepositoryFiles(repoId),
+          fetchRepositoryFindings(repoId),
+        ]);
+        setDetail(repoData);
+        setRenameDraft(repoData.name);
+        setFiles(fileList);
+        setFindings(findingList);
+      } catch (err) {
+        setErrorMessage(
+          err instanceof ApiClientError
+            ? err.message
+            : "Unable to load repository details."
+        );
+      } finally {
+        if (!opts?.silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [repoId]
+  );
 
   useEffect(() => {
     void loadAll();
@@ -125,7 +133,7 @@ function RepositoryDetailContent() {
     }
     return subscribeToJobEvents(activeJobId, {
       onEvent: (event) => setLiveEvent(event),
-      onDone: () => void loadAll(),
+      onDone: () => void loadAll({ silent: true }),
     });
   }, [activeJobId, loadAll]);
 
@@ -162,7 +170,7 @@ function RepositoryDetailContent() {
     try {
       await renameRepository(detail.id, renameDraft.trim());
       setStatusMessage("Repository renamed.");
-      await loadAll();
+      await loadAll({ silent: true });
     } catch (err) {
       setErrorMessage(
         err instanceof ApiClientError ? err.message : "Failed to rename repository."
@@ -358,27 +366,37 @@ function RepositoryDetailContent() {
                       type="button"
                       variant="primary"
                       size="sm"
+                      disabled={busyAction !== null}
                       onClick={async () => {
                         setErrorMessage(null);
+                        setBusyAction("index");
                         try {
                           await startRepositoryIndexing(detail.id);
                           setStatusMessage(
                             "Embedding & BM25S indexing job started."
                           );
-                          await loadAll();
+                          await loadAll({ silent: true });
                         } catch (err) {
                           setErrorMessage(
                             err instanceof ApiClientError
                               ? err.message
                               : "Unable to start indexing."
                           );
+                        } finally {
+                          setBusyAction(null);
                         }
                       }}
                     >
-                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                      {detail.vector_index_version
-                        ? "Rebuild Index"
-                        : "Build Search Index"}
+                      {busyAction === "index" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {busyAction === "index"
+                        ? "Starting Index..."
+                        : detail.vector_index_version
+                          ? "Rebuild Index"
+                          : "Build Search Index"}
                     </Button>
                   ) : null}
                   {!activeJobId &&
@@ -388,25 +406,35 @@ function RepositoryDetailContent() {
                       type="button"
                       variant="primary"
                       size="sm"
+                      disabled={busyAction !== null}
                       onClick={async () => {
                         setErrorMessage(null);
+                        setBusyAction("parse");
                         try {
                           await startRepositoryParsing(detail.id);
                           setStatusMessage("AST parsing & chunking job started.");
-                          await loadAll();
+                          await loadAll({ silent: true });
                         } catch (err) {
                           setErrorMessage(
                             err instanceof ApiClientError
                               ? err.message
                               : "Unable to start parsing."
                           );
+                        } finally {
+                          setBusyAction(null);
                         }
                       }}
                     >
-                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                      {detail.current_index_version
-                        ? "Re-parse AST"
-                        : "Start Parsing"}
+                      {busyAction === "parse" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {busyAction === "parse"
+                        ? "Starting Parse..."
+                        : detail.current_index_version
+                          ? "Re-parse AST"
+                          : "Start Parsing"}
                     </Button>
                   ) : null}
                   {activeJobId && canOperateJobs ? (
@@ -414,9 +442,15 @@ function RepositoryDetailContent() {
                       type="button"
                       variant="glass"
                       size="sm"
+                      disabled={busyAction !== null}
                       onClick={async () => {
-                        await cancelIngestionJob(activeJobId);
-                        await loadAll();
+                        setBusyAction("cancel");
+                        try {
+                          await cancelIngestionJob(activeJobId);
+                          await loadAll({ silent: true });
+                        } finally {
+                          setBusyAction(null);
+                        }
                       }}
                       className="border-amber-400/30 text-amber-200"
                     >
@@ -432,10 +466,16 @@ function RepositoryDetailContent() {
                       type="button"
                       variant="primary"
                       size="sm"
+                      disabled={busyAction !== null}
                       onClick={async () => {
                         if (!detail.latest_job) return;
-                        await retryIngestionJob(detail.latest_job.id);
-                        await loadAll();
+                        setBusyAction("retry");
+                        try {
+                          await retryIngestionJob(detail.latest_job.id);
+                          await loadAll({ silent: true });
+                        } finally {
+                          setBusyAction(null);
+                        }
                       }}
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

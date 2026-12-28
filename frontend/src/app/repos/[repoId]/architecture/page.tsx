@@ -185,29 +185,36 @@ export default function ArchitectureGraphExplorerPage() {
     selectedRelTypes,
   ]);
 
-  const loadOverview = useCallback(async () => {
-    setLoadingOverview(true);
-    setErrorMessage(null);
-    try {
-      const data = await fetchRepositoryGraph(repoId);
-      setOverview(data);
-      if (data.graph_available) {
-        await loadInitialView();
-      } else {
-        setSidebarNodes([]);
-        setCanvasNodes([]);
-        setCanvasEdges([]);
+  const loadOverview = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!opts?.silent) {
+        setLoadingOverview(true);
       }
-    } catch (err) {
-      setErrorMessage(
-        err instanceof ApiClientError
-          ? err.message
-          : "Unable to load repository architecture graph."
-      );
-    } finally {
-      setLoadingOverview(false);
-    }
-  }, [repoId, loadInitialView]);
+      setErrorMessage(null);
+      try {
+        const data = await fetchRepositoryGraph(repoId);
+        setOverview(data);
+        if (data.graph_available) {
+          await loadInitialView();
+        } else {
+          setSidebarNodes([]);
+          setCanvasNodes([]);
+          setCanvasEdges([]);
+        }
+      } catch (err) {
+        setErrorMessage(
+          err instanceof ApiClientError
+            ? err.message
+            : "Unable to load repository architecture graph."
+        );
+      } finally {
+        if (!opts?.silent) {
+          setLoadingOverview(false);
+        }
+      }
+    },
+    [repoId, loadInitialView]
+  );
 
   useEffect(() => {
     void loadOverview();
@@ -223,7 +230,7 @@ export default function ArchitectureGraphExplorerPage() {
           fresh.latest_build_job &&
           TERMINAL_GRAPH_BUILD_STATES.has(fresh.latest_build_job.status)
         ) {
-          void loadOverview();
+          void loadOverview({ silent: true });
         }
       });
     }, 2000);
@@ -297,7 +304,7 @@ export default function ArchitectureGraphExplorerPage() {
     try {
       const res = await triggerGraphRebuild(repoId, forceRebuild);
       setInfoMessage(res.message);
-      await loadOverview();
+      await loadOverview({ silent: true });
     } catch (err) {
       setErrorMessage(
         err instanceof ApiClientError
@@ -314,7 +321,7 @@ export default function ArchitectureGraphExplorerPage() {
     try {
       await cancelGraphBuildJob(repoId, overview.latest_build_job.id);
       setInfoMessage("Graph build cancellation requested.");
-      await loadOverview();
+      await loadOverview({ silent: true });
     } catch (err) {
       setErrorMessage(
         err instanceof ApiClientError

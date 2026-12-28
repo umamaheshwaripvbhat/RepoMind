@@ -116,6 +116,10 @@ export function RepoLumenHero({
     ? `${branch}@${commitSha.slice(0, 7)}`
     : branch;
 
+  const slashIndex = repoName.indexOf("/");
+  const repoOwner = slashIndex > 0 ? repoName.slice(0, slashIndex) : null;
+  const repoShortName = slashIndex > 0 ? repoName.slice(slashIndex + 1) : repoName;
+
   return (
     <>
       {/* Continuous Full-Page Glowing LŪMEN Video behind the entire Repository page */}
@@ -124,91 +128,93 @@ export function RepoLumenHero({
         opacityClass="opacity-85"
         scrimClass="bg-gradient-to-b from-black/25 via-black/35 to-black/70"
       />
-      <section className="relative h-[640px] w-full overflow-hidden border border-white/15 bg-black/20 backdrop-blur-[2px] md:h-[720px]">
+      <section className="relative h-[660px] w-full overflow-hidden border border-white/15 bg-black/20 backdrop-blur-[2px] md:h-[720px]">
         {/* Layer 1: Content */}
-      <div className="relative z-10 h-full w-full">
-        {/* Top Navigation */}
-        <nav className="absolute left-0 top-0 flex w-full items-center px-5 py-5 md:px-[35px] md:py-[27px]">
-          <div className="flex items-center gap-[40px]">
-            <span
-              className="lumen-fade-up whitespace-nowrap font-heading text-[18px] font-medium leading-[21px] text-white md:text-[21px]"
-              style={{ animationDelay: "200ms" }}
-            >
-              REPOMIND // ÍNDEX
-            </span>
+        <div className="relative z-10 h-full w-full">
+          {/* Top Navigation — Clean Two-Row Layout (no crowding or right-edge cutoff) */}
+          <nav className="absolute left-0 top-0 flex w-full flex-col gap-3 px-5 py-5 md:px-[35px] md:py-[24px]">
+            {/* Row 1: Brand Wordmark + Live Telemetry Strip */}
+            <div className="flex w-full items-center justify-between gap-4">
+              <span
+                className="lumen-fade-up shrink-0 whitespace-nowrap font-heading text-[18px] font-medium leading-[21px] text-white md:text-[21px]"
+                style={{ animationDelay: "200ms" }}
+              >
+                REPOMIND ÍNDEX
+              </span>
 
-            <div className="hidden items-center gap-[40px] lg:flex">
+              {/* Right Status Telemetry Strip */}
+              <div
+                className="lumen-slide-right hidden shrink-0 items-center gap-3 whitespace-nowrap lg:flex"
+                style={{ animationDelay: "600ms" }}
+              >
+                <span className="inline-flex items-center gap-1.5 font-mono text-[12px] leading-[15.6px] text-white">
+                  <GitBranch
+                    className="h-[14px] w-[14px] text-white"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  {shortRef}
+                </span>
+                <span className="font-mono text-[12px] leading-[15.6px] text-[#AFDDFF]">
+                  [ {statusLabel.toUpperCase()} ]
+                </span>
+                <span className="ml-2 inline-flex items-center gap-2 font-mono text-[12px] leading-[15.6px]">
+                  <span className="text-white/80">SOURCE:</span>
+                  <span className="rounded-[3px] bg-[#AFDDFF] px-[6px] py-[2px] font-medium text-black">
+                    {sourceType.toUpperCase()}_REPO
+                  </span>
+                </span>
+              </div>
+
+              {/* Mobile Hamburger Button (< lg) */}
+              <button
+                type="button"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-label="Toggle menu"
+                aria-expanded={menuOpen}
+                className="lumen-fade-in relative ml-auto flex h-[40px] w-[40px] items-center justify-center cursor-pointer lg:hidden"
+                style={{ animationDelay: "400ms" }}
+              >
+                <span
+                  className={`absolute transition-all duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] ${
+                    menuOpen
+                      ? "scale-50 rotate-90 opacity-0"
+                      : "scale-100 rotate-0 opacity-100"
+                  }`}
+                >
+                  <Menu className="h-[22px] w-[22px] text-white" strokeWidth={1.5} />
+                </span>
+                <span
+                  className={`absolute transition-all duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] ${
+                    menuOpen
+                      ? "scale-100 rotate-0 opacity-100"
+                      : "scale-50 -rotate-90 opacity-0"
+                  }`}
+                >
+                  <X className="h-[22px] w-[22px] text-white" strokeWidth={1.5} />
+                </span>
+              </button>
+            </div>
+
+            {/* Row 2: Numbered Section Links on their own clean row */}
+            <div className="hidden flex-wrap items-center gap-x-7 gap-y-2 border-t border-white/10 pt-2.5 lg:flex">
               {navItems.map((item) => (
                 <Link
                   key={item.number}
                   href={item.href}
-                  className="lumen-fade-up flex items-center gap-[3px]"
+                  className="lumen-fade-up flex items-center gap-[4px] whitespace-nowrap"
                   style={{ animationDelay: `${item.delay}ms` }}
                 >
-                  <span className="font-mono text-[13px] leading-[15.6px] text-[#AFDDFF]/80">
+                  <span className="font-mono text-[12px] leading-[15.6px] text-[#AFDDFF]/80">
                     {item.number}.
                   </span>
-                  <span className="text-[13px] leading-[15.6px] text-white transition-colors hover:text-[#AFDDFF]">
+                  <span className="text-[12px] leading-[15.6px] text-white transition-colors hover:text-[#AFDDFF]">
                     {item.label}
                   </span>
                 </Link>
               ))}
             </div>
-          </div>
-
-          {/* Right Status Telemetry Strip */}
-          <div
-            className="lumen-slide-right ml-auto hidden items-center gap-[12px] lg:flex"
-            style={{ animationDelay: "600ms" }}
-          >
-            <GitBranch
-              className="h-[15px] w-[15px] text-white"
-              strokeWidth={1.5}
-              aria-hidden="true"
-            />
-            <span className="font-mono text-[13px] leading-[15.6px] text-white">
-              {shortRef}
-            </span>
-            <span className="font-mono text-[13px] leading-[15.6px] text-[#AFDDFF]">
-              [ {statusLabel.toUpperCase()} ]
-            </span>
-            <span className="ml-[20px] text-[13px] leading-[15.6px] text-white">
-              SOURCE:
-            </span>
-            <span className="rounded-[3px] bg-[#AFDDFF] px-[5px] py-[2px] font-mono text-[13px] leading-[15.6px] text-black">
-              {sourceType.toUpperCase()}_REPO
-            </span>
-          </div>
-
-          {/* Mobile Hamburger Button (< lg) */}
-          <button
-            type="button"
-            onClick={() => setMenuOpen((prev) => !prev)}
-            aria-label="Toggle menu"
-            aria-expanded={menuOpen}
-            className="lumen-fade-in relative ml-auto flex h-[40px] w-[40px] items-center justify-center cursor-pointer lg:hidden"
-            style={{ animationDelay: "400ms" }}
-          >
-            <span
-              className={`absolute transition-all duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] ${
-                menuOpen
-                  ? "scale-50 rotate-90 opacity-0"
-                  : "scale-100 rotate-0 opacity-100"
-              }`}
-            >
-              <Menu className="h-[22px] w-[22px] text-white" strokeWidth={1.5} />
-            </span>
-            <span
-              className={`absolute transition-all duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] ${
-                menuOpen
-                  ? "scale-100 rotate-0 opacity-100"
-                  : "scale-50 -rotate-90 opacity-0"
-              }`}
-            >
-              <X className="h-[22px] w-[22px] text-white" strokeWidth={1.5} />
-            </span>
-          </button>
-        </nav>
+          </nav>
 
         {/* Mobile Menu Overlay */}
         <div
@@ -292,78 +298,112 @@ export function RepoLumenHero({
           </div>
         </div>
 
-        {/* Main Repository Heading (Exact 20px / 35px gutter) */}
+        {/* Main Repository Heading (Exact 20px / 35px gutter, clean owner/repo split) */}
         <h1
-          className="lumen-fade-up absolute left-5 top-[105px] max-w-[300px] break-all font-heading text-[26px] font-normal leading-[1.08] text-white sm:top-[125px] sm:max-w-[440px] sm:text-[38px] md:left-[35px] md:top-[135px] md:max-w-[540px] md:text-[46px]"
+          className="lumen-fade-up absolute left-5 top-[125px] max-w-[320px] font-heading font-normal text-white sm:top-[135px] sm:max-w-[440px] md:left-[35px] md:top-[155px] md:max-w-[520px]"
           style={{ animationDelay: "400ms" }}
         >
-          {repoName}
+          {repoOwner ? (
+            <>
+              <span className="block truncate font-mono text-[14px] leading-snug text-white/65 sm:text-[16px]">
+                {repoOwner} /
+              </span>
+              <span className="mt-1 block break-words text-[34px] leading-[1.04] tracking-[-0.02em] text-white sm:text-[46px] md:text-[56px]">
+                {repoShortName}
+              </span>
+            </>
+          ) : (
+            <span className="block break-words text-[32px] leading-[1.04] tracking-[-0.02em] text-white sm:text-[44px] md:text-[52px]">
+              {repoName}
+            </span>
+          )}
         </h1>
 
         {/* Full-Bleed Architectural Grid + 8 Plus Marks */}
         <GridLines />
 
-        {/* Central Wireframe Nodes + 6 Elbow Connector Lines (md+) */}
+        {/* Central Wireframe Telemetry Nodes + 6 Elbow Connector Lines (md+) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 hidden md:block"
         >
           {/* Node 1: AST_PARSER */}
           <div
-            className="lumen-slide-left absolute left-[26%] top-[11%]"
+            className="lumen-slide-left absolute left-[26%] top-[15%]"
             style={{ animationDelay: "1100ms" }}
           >
-            <span className="whitespace-nowrap font-mono text-[13px] leading-[15.6px] text-white">
+            <span className="whitespace-nowrap font-mono text-[12px] leading-[15.6px] text-white">
               [ AST_PARSER ]
             </span>
-            <p className="mt-[4px] max-w-[165px] text-[11px] leading-[14px] text-white/50">
+            <p className="mt-[4px] max-w-[165px] text-[11px] leading-[14px] text-white/55">
               {fileCount} files &amp; {symbolCount} AST symbols extracted.
             </p>
           </div>
-          <ConnectorLine x1="38%" y1="14%" x2="52%" y2="14%" delay={1200} />
-          <ConnectorLine x1="52%" y1="14%" x2="60%" y2="27%" delay={1400} />
+          <ConnectorLine x1="39%" y1="18%" x2="52%" y2="18%" delay={1200} />
+          <ConnectorLine x1="52%" y1="18%" x2="60%" y2="27%" delay={1400} />
           <div
-            className="lumen-scale-in absolute left-[60%] top-[27%] h-[80px] w-[80px] border border-white/80 lg:h-[100px] lg:w-[100px]"
+            className="lumen-scale-in absolute left-[60%] top-[27%] flex h-[84px] w-[84px] flex-col items-center justify-center border border-white/80 bg-black/45 backdrop-blur-sm lg:h-[100px] lg:w-[100px]"
             style={{ animationDelay: "1500ms" }}
-          />
+          >
+            <span className="font-mono text-lg font-medium tabular-nums text-white lg:text-2xl">
+              {fileCount}
+            </span>
+            <span className="mt-0.5 font-mono text-[9px] tracking-[0.12em] text-[#AFDDFF]">
+              FILES
+            </span>
+          </div>
 
           {/* Node 2: HYBRID_INDEX */}
           <div
-            className="lumen-slide-left absolute left-[3%] top-[76%]"
+            className="lumen-slide-left absolute left-[3%] top-[74%]"
             style={{ animationDelay: "1400ms" }}
           >
-            <span className="whitespace-nowrap font-mono text-[13px] leading-[15.6px] text-white">
+            <span className="whitespace-nowrap font-mono text-[12px] leading-[15.6px] text-white">
               [ HYBRID_INDEX ]
             </span>
-            <p className="mt-[4px] max-w-[165px] text-[11px] leading-[14px] text-white/50">
+            <p className="mt-[4px] max-w-[165px] text-[11px] leading-[14px] text-white/55">
               {chunkCount} indexed chunks across pgvector &amp; bm25s.
             </p>
           </div>
-          <ConnectorLine x1="32%" y1="58%" x2="20%" y2="74%" delay={1500} />
-          <ConnectorLine x1="20%" y1="74%" x2="6%" y2="74%" delay={1700} />
+          <ConnectorLine x1="32%" y1="58%" x2="20%" y2="73%" delay={1500} />
+          <ConnectorLine x1="20%" y1="73%" x2="6%" y2="73%" delay={1700} />
           <div
-            className="lumen-scale-in absolute left-[32%] top-[58%] h-[80px] w-[80px] border border-white/80 lg:h-[100px] lg:w-[100px]"
+            className="lumen-scale-in absolute left-[32%] top-[58%] flex h-[84px] w-[84px] flex-col items-center justify-center border border-white/80 bg-black/45 backdrop-blur-sm lg:h-[100px] lg:w-[100px]"
             style={{ animationDelay: "1800ms" }}
-          />
+          >
+            <span className="font-mono text-lg font-medium tabular-nums text-white lg:text-2xl">
+              {chunkCount}
+            </span>
+            <span className="mt-0.5 font-mono text-[9px] tracking-[0.12em] text-[#AFDDFF]">
+              CHUNKS
+            </span>
+          </div>
 
           {/* Node 3: GRAPH_ENGINE */}
           <div
             className="lumen-slide-right absolute left-[78%] top-[50%]"
             style={{ animationDelay: "1700ms" }}
           >
-            <span className="whitespace-nowrap font-mono text-[13px] leading-[15.6px] text-white">
+            <span className="whitespace-nowrap font-mono text-[12px] leading-[15.6px] text-white">
               [ GRAPH_ENGINE ]
             </span>
-            <p className="mt-[4px] max-w-[180px] text-[11px] leading-[14px] text-white/50">
+            <p className="mt-[4px] max-w-[180px] text-[11px] leading-[14px] text-white/55">
               NetworkX architecture map &amp; reverse change-impact.
             </p>
           </div>
           <ConnectorLine x1="78%" y1="53%" x2="63%" y2="53%" delay={1800} />
           <ConnectorLine x1="63%" y1="53%" x2="50%" y2="63%" delay={2000} />
           <div
-            className="lumen-scale-in absolute left-[50%] top-[63%] h-[80px] w-[80px] border border-white/80 lg:h-[100px] lg:w-[100px]"
+            className="lumen-scale-in absolute left-[50%] top-[63%] flex h-[84px] w-[84px] flex-col items-center justify-center border border-white/80 bg-black/45 backdrop-blur-sm lg:h-[100px] lg:w-[100px]"
             style={{ animationDelay: "2100ms" }}
-          />
+          >
+            <span className="font-mono text-lg font-medium tabular-nums text-white lg:text-2xl">
+              {symbolCount}
+            </span>
+            <span className="mt-0.5 font-mono text-[9px] tracking-[0.12em] text-[#AFDDFF]">
+              SYMBOLS
+            </span>
+          </div>
         </div>
 
         {/* Bottom Row (Exact 20px / 35px gutter) */}
